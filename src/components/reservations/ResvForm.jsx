@@ -42,6 +42,10 @@ export default function ResvForm({
   // which one is live. The picker only appears when there is a choice.
   menuLayouts = [],
   liveLayoutId = null,
+  // (date, session, draft) → the dining layout that service runs in with this
+  // booking in it, and how the booking sits there (utils/floorMaps
+  // describeServiceLayout). Absent → no floor preview.
+  floorLayoutFor = null,
 }) {
   const isMobile = useIsMobile(560);
   const showHotelGuests = hotelGuestsEnabled || initial?.data?.guestType === "hotel";
@@ -122,6 +126,16 @@ export default function ResvForm({
 
   const sortedGroup = [...tableIds].sort((a, b) => a - b);
   const primaryId = sortedGroup[0] ?? null;
+
+  // ── Floor layout preview ───────────────────────────────────────────────────
+  // The reservations pick each service's dining layout: book T1-2-3 for six
+  // and the layout that HAS a T1-2-3 is the one the floor runs. Shown live, as
+  // the room would be once this booking is saved.
+  const floorPreview = typeof floorLayoutFor === "function" && initial?.date
+    ? floorLayoutFor(initial.date, serviceSession, { id: initial?.id ?? null, tableIds: sortedGroup, guests })
+    : null;
+  const combos = (floorPreview?.combinations || [])
+    .filter((c) => c.ids.every((id) => availableTableIds.includes(id)));
 
   // ── Restrictions, per guest ────────────────────────────────────────────────
   const guestGroups = groupRestrictionsByGuest(restrictions);
@@ -296,6 +310,55 @@ export default function ResvForm({
             : combineMode ? "Tap tables to add/remove from the combined booking."
             : "Tap a table to move this booking. Use + Combine for a multi-table party."}
         </div>
+        {/* The combinations the floor layouts already have — one tap books
+            the party on exactly that table, so its layout gets picked. */}
+        {combos.length > 0 && (
+          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+            <span style={{ fontFamily: FONT, fontSize: 8, letterSpacing: "0.14em", color: tokens.ink[4], textTransform: "uppercase" }}>Layout tables</span>
+            {combos.map((c) => {
+              const key = c.ids.join("-");
+              const on = sortedGroup.join("-") === key;
+              const blocked = c.ids.some((id) => isConflict(id));
+              const small = c.seats < guests;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={blocked}
+                  title={`${c.layouts.join(", ")} · ${c.seats} seats${blocked ? " · a table is already booked" : ""}`}
+                  onClick={() => { setTableIds(c.ids); setCombineMode(true); }}
+                  style={{
+                    fontFamily: FONT, fontSize: 10, padding: "7px 9px", borderRadius: 0,
+                    cursor: blocked ? "not-allowed" : "pointer", touchAction: "manipulation",
+                    border: `1px solid ${on ? tokens.charcoal.default : blocked ? tokens.red.border : tokens.ink[4]}`,
+                    background: on ? tokens.tint.parchment : blocked ? tokens.red.bg : tokens.neutral[0],
+                    color: blocked ? tokens.red.text : small ? tokens.ink[4] : tokens.ink[1],
+                    fontWeight: on ? 700 : 400,
+                  }}
+                >T{key} · {c.seats}</button>
+              );
+            })}
+          </div>
+        )}
+        {floorPreview?.mapId && sortedGroup.length > 0 && (() => {
+          const p = floorPreview.party;
+          const warn = !p || !p.match || p.conflict || p.match === "loose" || p.short > 0;
+          const fit = !p || !p.match ? `T${sortedGroup.join("-")} is not on this layout`
+            : p.conflict ? `shares ${p.labels.join(" + ")} with another booking`
+            : p.match === "loose" ? (p.labels.length > 1
+              ? `no layout has T${sortedGroup.join("-")} as one table — seated across ${p.labels.join(" + ")}`
+              : `part of ${p.label}`)
+            : p.short > 0 ? `${p.label} seats ${p.seats} — ${guests} guests`
+            : `${p.label} · ${p.seats} seats`;
+          return (
+            <div data-testid="resv-floor-layout" style={{ fontFamily: FONT, fontSize: 9, marginTop: 6, letterSpacing: "0.04em", color: warn ? tokens.signal.warn : tokens.ink[2] }}>
+              <span style={{ textTransform: "uppercase", letterSpacing: "0.12em", color: tokens.ink[3] }}>Floor </span>
+              <strong style={{ color: tokens.ink[1] }}>{floorPreview.name}</strong>
+              {floorPreview.pinned ? " (pinned)" : " (auto)"} — {fit}
+            </div>
+          );
+        })()}
       </div>
 
       {conflictPrompt && (() => {

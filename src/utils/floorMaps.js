@@ -216,13 +216,21 @@ export const findMapTable = (map, label) =>
 // ── reservation ↔ active-layout resolution ─────────────────────────────────
 // Board slots are integers; map labels are `T${n}` (merges use `members`).
 // Order per spec: exact label match beats member match ("res T7 in Layout B →
-// the round T7, never the merge"); no match → NEEDS TABLE.
+// the round T7, never the merge"). Last resort is the table that CLAIMS the
+// slot (boardIds / label fallback): a combined table built in the editor is
+// linked by its SLOTS chips and usually carries no MEMBERS, and every slot of
+// it must still find it — "T1-2-3" has to answer for 1, 2 and 3 or the party
+// sitting there reads NEEDS TABLE on the very layout made for it. Only then
+// no match → NEEDS TABLE.
 export function resolveReservationTable(map, tableId) {
-  const label = `T${Number(tableId)}`;
+  const id = Number(tableId);
+  const label = `T${id}`;
   const exact = (map?.tables || []).find((t) => t.label === label);
   if (exact) return { table: exact, match: "exact" };
   const member = (map?.tables || []).find((t) => Array.isArray(t.members) && t.members.includes(label));
   if (member) return { table: member, match: "member" };
+  const claim = (map?.tables || []).find((t) => boardIdsOf(t).includes(id));
+  if (claim) return { table: claim, match: "slot" };
   return { table: null, match: null };
 }
 
@@ -234,11 +242,18 @@ export function resolveReservationTable(map, tableId) {
 // seats, no status, no SET (15.07 incident). Explicit boardIds always win,
 // so the Layout-B T6-7/T7 aliasing stays expressible exactly as before; a
 // duplicate's primed label ("T4'") stays unlinked by design.
+// Three or more numbers are a LIST, not a range: "T1-2-3" is how a three-table
+// combination gets named, and "T2-4-9" must not swallow 3 or 5–8.
 const labelBoardIds = (label) => {
-  const m = /^T?(\d+)(?:-(\d+))?$/.exec(String(label || "").trim().toUpperCase());
+  const m = /^T?(\d+(?:-\d+)*)$/.exec(String(label || "").trim().toUpperCase());
   if (!m) return [];
-  const a = Number(m[1]);
-  const b = m[2] == null ? a : Number(m[2]);
+  const nums = m[1].split("-").map(Number);
+  if (nums.length > 2) {
+    const strictlyUp = nums.every((n, i) => i === 0 || n > nums[i - 1]);
+    return strictlyUp && nums.length <= 12 ? nums : [];
+  }
+  const a = nums[0];
+  const b = nums.length === 2 ? nums[1] : a;
   if (b < a || b - a > 11) return [];
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 };
@@ -255,6 +270,255 @@ export const boardIdsOf = (mapTable) =>
 export function mapSeatCountForBoardTable(map, tableId) {
   const { table } = resolveReservationTable(map, tableId);
   return table ? (table.seats || []).length : null;
+}
+
+// ── AUTOMATIC layout: the reservations pick the room ────────────────────────
+// Per Djan (08.12): the layout must follow the seating plan, not the other way
+// round. "If a layout has the 1-2-3 combination and a party of 6 is booked on
+// 1-2-3, it selects that layout and uses it." Until now the day's room was a
+// manual pick in Admin → Floor, and a combined booking under a layout without
+// that combination drew the party across two tiles with the wrong chairs.
+//
+// So the room is DERIVED: for one service (day + session), every dining
+// layout is scored against that service's bookings and the best fit is the
+// layout in force. Nothing is stored — every device computes the same answer
+// from the same reservations and maps, so there is no write to race and no
+// binding to forget. A day can still be PINNED to one layout (the existing
+// `activeDiningByDate` binding); a pin always wins, and removing it hands the
+// day back to the reservations.
+//
+// Fit, in order (lower is better — see LAYOUT_FIT_ORDER):
+//   1. unresolved — parties with a slot no table of the layout holds
+//   2. conflicts  — parties that would share a tile with another party
+//   3. loose      — parties whose combination is NOT one table of the layout
+//                   (split across tiles, or tucked into a bigger merge)
+//   4. short      — guests without a chair
+//   5. spare      — empty chairs at the parties' tables
+// Ties go to the house default, then to the stored map order — so a service
+// whose bookings don't tell layouts apart runs in the room it always did.
+
+const slotSet = (ids) =>
+  [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+const slotKey = (ids) => slotSet(ids).join(",");
+const memberSlotsOf = (mapTable) =>
+  (Array.isArray(mapTable?.members) ? mapTable.members : []).flatMap(labelBoardIds);
+
+/**
+ * Where a party booked on `ids` sits under `map`.
+ *   exact → ONE table that is precisely that combination (by claimed slots;
+ *           a multi-table booking may also match a merge by its members)
+ *   loose → every slot resolves, but not as one table of this layout
+ *   null  → at least one slot is not on this layout (NEEDS TABLE)
+ * `tables` lists every tile the party would occupy.
+ */
+export function resolvePartyTable(map, ids) {
+  const want = slotSet(ids);
+  const none = { table: null, match: null, tables: [] };
+  if (!map || !want.length) return none;
+  const key = want.join(",");
+  const all = map.tables || [];
+  const bySlots = all.find((t) => slotKey(boardIdsOf(t)) === key);
+  if (bySlots) return { table: bySlots, match: "exact", tables: [bySlots] };
+  if (want.length > 1) {
+    const byMembers = all.find((t) => slotKey(memberSlotsOf(t)) === key);
+    if (byMembers) return { table: byMembers, match: "exact", tables: [byMembers] };
+  }
+  const hosts = [];
+  for (const id of want) {
+    const { table } = resolveReservationTable(map, id);
+    if (!table) return none;
+    if (!hosts.includes(table)) hosts.push(table);
+  }
+  return { table: hosts[0], match: "loose", tables: hosts };
+}
+
+/** The bookings of one service: same day, same session. */
+export const reservationsOfService = (reservations, day, session) =>
+  (reservations || []).filter((r) => r && day && String(r.date) === String(day)
+    && (!session || resolveReservationSession(r.data) === session));
+
+/**
+ * Reservations → the parties that shape the room: { id, ids, guests, name }.
+ * A party cleared off the board still counts — the furniture stays where it
+ * was set until someone else takes those tables, and dropping it would snap
+ * the room back mid-service the moment the big table leaves — UNLESS a live
+ * booking has since claimed one of its slots.
+ */
+export function layoutParties(reservations) {
+  const live = [];
+  const cleared = [];
+  for (const r of reservations || []) {
+    if (!r) continue;
+    const ids = slotSet(reservationTableIds(r.data, r.table_id));
+    if (!ids.length) continue;
+    const party = { id: r.id, ids, guests: Math.max(1, Number(r.data?.guests) || 2), name: r.data?.resName || "" };
+    (r.data?.clearedFromBoard ? cleared : live).push(party);
+  }
+  const taken = new Set(live.flatMap((p) => p.ids));
+  for (const p of cleared) {
+    if (p.ids.some((id) => taken.has(id))) continue;
+    p.ids.forEach((id) => taken.add(id));
+    live.push(p);
+  }
+  return live;
+}
+
+const LAYOUT_FIT_ORDER = ["unresolved", "conflicts", "loose", "short", "spare"];
+const compareFit = (a, b) => {
+  for (const k of LAYOUT_FIT_ORDER) if (a[k] !== b[k]) return a[k] - b[k];
+  return 0;
+};
+
+/** How well `map` seats `parties` — totals plus one row per party. */
+export function scoreDiningLayout(map, parties) {
+  const rows = (parties || []).map((p) => {
+    const { table, match, tables } = resolvePartyTable(map, p.ids);
+    const seats = tables.reduce((n, t) => n + (t.seats || []).length, 0);
+    return {
+      id: p.id, ids: p.ids, guests: p.guests, name: p.name || "",
+      match,
+      label: table ? table.label : null,
+      labels: tables.map((t) => t.label),
+      seats: match ? seats : null,
+      short: match ? Math.max(0, p.guests - seats) : 0,
+      spare: match ? Math.max(0, seats - p.guests) : 0,
+      conflict: false,
+    };
+  });
+  const hostOf = new Map(); // tile label → first party on it
+  for (const row of rows) {
+    for (const label of row.labels) {
+      const other = hostOf.get(label);
+      if (other) { row.conflict = true; other.conflict = true; }
+      else hostOf.set(label, row);
+    }
+  }
+  const count = (fn) => rows.reduce((n, r) => n + fn(r), 0);
+  return {
+    mapId: map?.id ?? null,
+    unresolved: count((r) => (r.match ? 0 : 1)),
+    conflicts: count((r) => (r.conflict ? 1 : 0)),
+    loose: count((r) => (r.match === "loose" ? 1 : 0)),
+    exact: count((r) => (r.match === "exact" ? 1 : 0)),
+    short: count((r) => r.short),
+    spare: count((r) => r.spare),
+    rows,
+  };
+}
+
+/** True when every party sits at exactly its own table with a chair each. */
+export const isPerfectFit = (fit) =>
+  !!fit && fit.unresolved === 0 && fit.conflicts === 0 && fit.loose === 0 && fit.short === 0;
+
+/**
+ * Rank every dining layout for `parties`; `mapId` is the best fit.
+ * `ranked` is best-first: [{ mapId, name, fit }].
+ */
+export function pickDiningLayout(state, parties) {
+  const dining = (state?.maps || []).filter((m) => m.kind === "dining");
+  const ranked = dining
+    .map((map, order) => ({
+      map, order,
+      isDefault: map.id === state.activeDiningMapId ? 1 : 0,
+      fit: scoreDiningLayout(map, parties),
+    }))
+    .sort((a, b) => compareFit(a.fit, b.fit) || (b.isDefault - a.isDefault) || (a.order - b.order))
+    .map(({ map, fit }) => ({ mapId: map.id, name: map.name, fit }));
+  return { mapId: ranked[0]?.mapId ?? null, fit: ranked[0]?.fit ?? null, ranked };
+}
+
+/**
+ * The dining layout in force for one service.
+ * `reservations` must already be that service's (see reservationsOfService).
+ *   mapId     — the layout every view uses
+ *   pinned    — the day is bound to it by hand (Admin → Floor); else AUTO
+ *   autoMapId — what the reservations alone would pick
+ *   fit       — the score of the layout IN FORCE (per-party rows included)
+ */
+export function diningLayoutForService(state, day, reservations) {
+  const pick = pickDiningLayout(state, layoutParties(reservations));
+  const pinId = (day && state?.activeDiningByDate?.[day]) || null;
+  const pinned = !!pinId && (state?.maps || []).some((m) => m.id === pinId && m.kind === "dining");
+  const mapId = pinned ? pinId : pick.mapId;
+  const inForce = pick.ranked.find((r) => r.mapId === mapId) || null;
+  return {
+    mapId,
+    name: inForce?.name ?? null,
+    pinned,
+    autoMapId: pick.mapId,
+    autoName: pick.ranked[0]?.name ?? null,
+    fit: inForce?.fit ?? null,
+    autoFit: pick.fit,
+  };
+}
+
+/** A floorMaps view whose `activeDiningMapId` IS `mapId` (same object if it already is). */
+export const withActiveDiningMap = (state, mapId) =>
+  mapId && state && mapId !== state.activeDiningMapId ? { ...state, activeDiningMapId: mapId } : state;
+
+/**
+ * The floorMaps view for one service: pinned layout if the day has one, else
+ * the best fit for that service's reservations. Same contract as
+ * resolveFloorMapsForDay — consumers keep calling getActiveDiningMap.
+ */
+export const resolveFloorMapsForService = (state, day, reservations) =>
+  withActiveDiningMap(state, diningLayoutForService(state, day, reservations).mapId);
+
+/**
+ * The layout for a service plus how ONE booking sits in it — what the
+ * reservation form and the planner show. `draft` ({ id?, tableIds, guests })
+ * replaces the stored booking with the same id (or is added as a new one), so
+ * the answer is the room AS IT WOULD BE once the draft is saved.
+ */
+export function describeServiceLayout(state, reservations, day, session, draft = null) {
+  let list = reservationsOfService(reservations, day, session);
+  const draftId = draft ? (draft.id ?? "__draft__") : null;
+  if (draft) {
+    const ids = slotSet(draft.tableIds);
+    list = list.filter((r) => r.id !== draftId);
+    if (ids.length) {
+      list = [...list, {
+        id: draftId, date: day, table_id: ids[0],
+        data: { guests: draft.guests, tableGroup: ids.length > 1 ? ids : [] },
+      }];
+    }
+  }
+  const layout = diningLayoutForService(state, day, list);
+  const rowOf = (id) => (layout.fit?.rows || []).find((r) => r.id === id) || null;
+  return {
+    ...layout, rowOf,
+    party: draftId != null ? rowOf(draftId) : null,
+    combinations: diningCombinations(state),
+  };
+}
+
+/**
+ * Every multi-table combination the dining layouts offer — what the booking
+ * form puts one tap away. Deduplicated by slot set: [{ ids, seats, layouts }]
+ * (`seats` is the most any layout gives that combination).
+ */
+export function diningCombinations(state) {
+  const byKey = new Map();
+  for (const map of (state?.maps || []).filter((m) => m.kind === "dining")) {
+    for (const t of map.tables || []) {
+      const ids = slotSet(boardIdsOf(t));
+      if (ids.length < 2) continue;
+      const key = ids.join(",");
+      const seats = (t.seats || []).length;
+      const entry = byKey.get(key) || { ids, seats: 0, layouts: [] };
+      entry.seats = Math.max(entry.seats, seats);
+      if (!entry.layouts.includes(map.name)) entry.layouts.push(map.name);
+      byKey.set(key, entry);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.ids[0] - b.ids[0] || a.ids.length - b.ids.length);
+}
+
+/** Un-pin `day`: the reservations pick its layout again. */
+export function clearActiveDiningForDay(state, day) {
+  if (!day || !state?.activeDiningByDate || !(day in state.activeDiningByDate)) return state;
+  const { [day]: _drop, ...rest } = state.activeDiningByDate;
+  return { ...state, activeDiningByDate: rest };
 }
 
 // ── layout switch planning ──────────────────────────────────────────────────
@@ -1120,6 +1384,27 @@ export const renameFloorStatusLabel = (status, mapId, from, to) => {
   mapStrips[to] = strip;
   return { ...s, [mapId]: mapStrips };
 };
+
+// The dining layout can now change DURING a service (a table joined to a
+// party re-picks the room). Strips are keyed per map, so without this every
+// pending hands-call would vanish from the floor the moment the layout moved.
+// A strip follows its table to the next layout when that layout has the SAME
+// table — same claimed slots, whatever its label. Strips on tables the next
+// layout doesn't have stay where they are (they still clear with their course
+// on every map, and reappear untouched if the room moves back).
+export function carryFloorStatus(status, fromMap, toMap) {
+  const clean = sanitizeFloorStatus(status);
+  if (!fromMap || !toMap || fromMap.id === toMap.id) return clean;
+  let next = clean;
+  for (const [label, val] of Object.entries(clean[fromMap.id] || {})) {
+    const key = slotKey(boardIdsOf(findMapTable(fromMap, label)));
+    if (!key) continue;
+    const twin = (toMap.tables || []).find((t) => slotKey(boardIdsOf(t)) === key);
+    if (!twin) continue;
+    next = setFloorStatus(setFloorStatus(next, fromMap.id, label, null), toMap.id, twin.label, val);
+  }
+  return next;
+}
 
 // A SET strip announces ONE course — when that course goes out the marker is
 // done and must drop by itself (strips used to persist until someone un-tapped

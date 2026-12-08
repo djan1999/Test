@@ -54,8 +54,9 @@ import {
 import {
   FLOOR_MAPS_KEY, sanitizeFloorMaps,
   getActiveDiningMap, getTerraceMap, mapSeatCountForBoardTable,
-  resolveFloorMapsForDay, setActiveDiningForDay,
-  terraceOccupancy, applyLayoutSwitchRow, resolveReservationTable,
+  setActiveDiningForDay, withActiveDiningMap,
+  reservationsOfService, diningLayoutForService, describeServiceLayout, carryFloorStatus,
+  terraceOccupancy, applyLayoutSwitchRow,
   layoutSwitchBlockers, isCurrentServiceRow,
   sanitizeFloorStatus, setFloorStatus, cycleFloorStatus, pruneFloorStatus,
   renameFloorStatusLabel,
@@ -1669,17 +1670,37 @@ export default function App() {
   // occupancy, the terrace board visuals, and layout re-resolution.
   // Everything from the active service day forward (both sessions, future
   // dates) — the input set for layout-switch planning in Admin → Floor.
-  // THE DAY'S ROOM (docs: per-day active layout). `floorMapsState` holds the
-  // house default plus per-day bindings; this resolves the one in force for
-  // the service being worked. Every view calls getActiveDiningMap(floorMaps),
-  // so resolving here means the floor view, the kitchen view, the minimap,
-  // seat caps and NEEDS TABLE all follow the day's room with no extra wiring —
-  // and tomorrow keeps its own. The ADMIN floor editor deliberately gets the
-  // RAW state: it edits maps and writes the bindings.
+  // THE SERVICE'S ROOM. The reservations pick it (per Djan, 08.12): of every
+  // dining layout, the one whose tables match this service's bookings best —
+  // a party of 6 on T1-2-3 selects the layout that HAS a T1-2-3 — unless the
+  // day is pinned to a layout by hand in Admin → Floor (see
+  // utils/floorMaps diningLayoutForService). Derived, never stored: every
+  // device reaches the same room from the same bookings. Every view calls
+  // getActiveDiningMap(floorMaps), so resolving here means the floor view, the
+  // kitchen view, the minimap, seat caps and NEEDS TABLE all follow it with no
+  // extra wiring — and tomorrow, or tonight's other session, gets its own. The
+  // ADMIN floor editor deliberately gets the RAW state: it edits maps and
+  // writes the pins.
   const layoutServiceDay = serviceDate || currentServiceDay();
+  const layoutServiceReservations = useMemo(
+    () => reservationsOfService(reservations, layoutServiceDay, activeServiceSession),
+    [reservations, layoutServiceDay, activeServiceSession],
+  );
+  // The id first, the view second: bookings change all service long, and the
+  // view object must keep its identity while the room itself stays put.
+  const serviceDiningMapId = useMemo(
+    () => diningLayoutForService(floorMapsState, layoutServiceDay, layoutServiceReservations).mapId,
+    [floorMapsState, layoutServiceDay, layoutServiceReservations],
+  );
   const floorMapsForDay = useMemo(
-    () => resolveFloorMapsForDay(floorMapsState, layoutServiceDay),
-    [floorMapsState, layoutServiceDay],
+    () => withActiveDiningMap(floorMapsState, serviceDiningMapId),
+    [floorMapsState, serviceDiningMapId],
+  );
+  // What the planner and the booking form ask: which room does THAT service
+  // get (optionally with a draft booking in it), and how does a party sit?
+  const floorLayoutFor = useCallback(
+    (date, session, draft = null) => describeServiceLayout(floorMapsState, reservations, date, session, draft),
+    [floorMapsState, reservations],
   );
 
   const layoutPlanningReservations = useMemo(() => {
@@ -4225,6 +4246,26 @@ export default function App() {
     adoptFloorStatusRef.current?.(state || {});
     floorStatusHydratedRef.current = true;
   }, { enabled: !!supabase && psResolved && !!serviceId, lane: "live" });
+
+  // The reservations pick the dining layout, so the room can change DURING a
+  // service (a table joined to a party re-picks it). SET strips are keyed per
+  // map: carry each pending hands-call onto the same table of the next layout
+  // instead of letting it vanish from the floor. Transition-detected within
+  // ONE service, and only once the bookings are loaded — before that the room
+  // is just the house default, not a layout anyone was working in. Idempotent,
+  // so every device running it lands on the same strips.
+  const stripLayoutRef = useRef({ serviceId: null, mapId: null });
+  useEffect(() => {
+    const prev = stripLayoutRef.current;
+    const settled = !!serviceId && reservationsLoaded && floorStatusHydratedRef.current;
+    stripLayoutRef.current = { serviceId, mapId: settled ? serviceDiningMapId : null };
+    if (!settled || !serviceDiningMapId) return;
+    if (prev.serviceId !== serviceId || !prev.mapId || prev.mapId === serviceDiningMapId) return;
+    const maps = floorMapsRef.current?.maps || [];
+    const from = maps.find(m => m.id === prev.mapId);
+    const to = maps.find(m => m.id === serviceDiningMapId);
+    if (from && to) updateFloorStatus(fs => carryFloorStatus(fs, from, to));
+  }, [serviceDiningMapId, serviceId, reservationsLoaded, floorStatus]); // eslint-disable-line react-hooks/exhaustive-deps
   useLiveSetting(RESTAURANT_CONFIG_KEY, state => {
     adoptRestaurantConfiguration(state || makeDefaultRestaurantConfig({
       name: currentWorkspace?.name || APP_NAME, subtitle: APP_SUBTITLE,
@@ -5269,9 +5310,7 @@ export default function App() {
       courseQuickNotes={courseQuickNotes}
       profiles={profilesState.profiles}
       assignments={profilesState.assignments}
-      resolveTableFlag={(r) => ({
-        needsTable: !resolveReservationTable(getActiveDiningMap(floorMapsForDay), r.table_id).table,
-      })}
+      floorLayoutFor={floorLayoutFor}
     />
     {archiveOpen && (
       <ArchiveModal
@@ -5506,6 +5545,7 @@ export default function App() {
         // the multi-date set never cross-flags different nights.
         floorReservations={layoutPlanningReservations}
         layoutServiceDay={serviceDate || currentServiceDay()}
+        layoutServiceSession={activeServiceSession}
         boardTables={displayTables}
         onUpdateFloorMaps={updateFloorMaps}
         onApplyLayoutSwitch={applyLayoutSwitchRows}
@@ -5877,6 +5917,7 @@ export default function App() {
             roomOptions={roomOptions}
             menuLayouts={profilesState.profiles.filter(p => (p.target || "guest_menu") === "guest_menu")}
             liveLayoutId={profilesState.assignments?.longMenuProfileId || null}
+            floorLayoutFor={floorLayoutFor}
             onSave={async (row) => { const r = await upsertReservation(row); if (r?.ok) setAddResOpen(false); return r; }}
             onCancel={() => setAddResOpen(false)}
           />

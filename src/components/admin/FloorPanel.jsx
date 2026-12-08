@@ -4,20 +4,22 @@ import { FONT } from "./adminStyles.js";
 import FloorEditor from "../floor/FloorEditor.jsx";
 import {
   planLayoutSwitch, layoutSwitchBlockers, isCurrentServiceRow,
-  activeDiningMapIdForDay, setActiveDiningForDay,
+  setActiveDiningForDay, clearActiveDiningForDay, describeServiceLayout, isPerfectFit,
 } from "../../utils/floorMaps.js";
 
 // ── FloorPanel — floor layouts, geometry editor, terrace flow config ─────────
 // Three seams, all persisting through onUpdateFloorMaps → the stateStore seam:
-//  · ACTIVE LAYOUT: exactly one dining map is active per service (manual
-//    pre-service toggle). Switching re-resolves tonight's reservations and
-//    shows the confirm diff (moves / conflicts / NEEDS TABLE) BEFORE applying.
+//  · DINING LAYOUT: one dining map is in force per service. AUTO (the default)
+//    lets the service's bookings pick it — the layout whose tables match their
+//    table combinations. Picking a layout by hand PINS it for that day:
+//    it re-resolves tonight's reservations and shows the confirm diff
+//    (moves / conflicts / NEEDS TABLE) BEFORE applying. AUTO removes the pin.
 //  · GEOMETRY: the FloorEditor — drag/resize/rename tables, seats (add,
 //    remove, drag, tap-in-sequence renumber), merges, maps (duplicate =
 //    "LAYOUT C" nights), RESET TO DEFAULTS. Editing is an admin concern;
 //    the FOH floor view is service-only.
 export default function FloorPanel({
-  floorMaps, tableIds = [], reservations = [], serviceDay = null, boardTables = [], onUpdateFloorMaps, onApplyLayoutSwitch, isMobile,
+  floorMaps, tableIds = [], reservations = [], serviceDay = null, serviceSession = null, boardTables = [], onUpdateFloorMaps, onApplyLayoutSwitch, isMobile,
 }) {
   const [pendingSwitch, setPendingSwitch] = useState(null); // { mapId, rows }
   const [savingSwitch, setSavingSwitch] = useState(false);
@@ -26,10 +28,26 @@ export default function FloorPanel({
   // A future date's needs_table is a warning (that day resolves against its
   // own layout), so tonight's room is never held hostage by next week's book.
   const blockedBy = (rows) => layoutSwitchBlockers(rows, serviceDay);
-  // Which room is in force for the service being set up — the day's binding
-  // if it has one, otherwise the house default. Activating writes the binding
-  // for THIS day only, so tomorrow keeps whatever it already had.
-  const activeForDay = activeDiningMapIdForDay(floorMaps, serviceDay);
+  // Which room is in force for the service being set up: the day's pin if it
+  // has one, otherwise whatever this service's bookings fit best. Pinning
+  // writes the binding for THIS day only, so tomorrow keeps picking its own.
+  const layout = describeServiceLayout(floorMaps, reservations, serviceDay, serviceSession);
+  const activeForDay = layout.mapId;
+  const pinned = layout.pinned;
+  // Bookings that don't sit cleanly in the layout in force — the reason AUTO
+  // could not find a perfect room, said per party so it can be fixed.
+  const misfits = (layout.fit?.rows || []).filter((r) => !r.match || r.conflict || r.match === "loose" || r.short > 0);
+  const misfitText = (r) => {
+    const combo = `T${r.ids.join("-")}`;
+    if (!r.match) return `${combo} is not on this layout`;
+    if (r.conflict) return `${combo} shares ${r.labels.join(" + ")} with another booking`;
+    if (r.match === "loose") {
+      return r.labels.length > 1
+        ? `no layout has ${combo} as one table — drawn as ${r.labels.join(" + ")}`
+        : `${combo} is part of ${r.labels[0]} here`;
+    }
+    return `${r.label} seats ${r.seats} — party of ${r.guests}`;
+  };
 
   const diningMaps = floorMaps.maps.filter((m) => m.kind === "dining");
 
@@ -43,7 +61,8 @@ export default function FloorPanel({
   });
 
   const requestSwitch = (mapId) => {
-    if (mapId === activeForDay) return;
+    // Tapping the layout AUTO already runs is still a request: it pins it.
+    if (pinned && mapId === activeForDay) return;
     const nextMap = floorMaps.maps.find((m) => m.id === mapId);
     setSwitchError("");
     setPendingSwitch({ mapId, rows: planLayoutSwitch(nextMap, reservations, boardTables) });
@@ -88,20 +107,45 @@ export default function FloorPanel({
   return (
     <div>
       <div style={label}>
-        ACTIVE DINING LAYOUT{serviceDay ? ` — FOR ${serviceDay}` : ""}
+        DINING LAYOUT{serviceDay ? ` — FOR ${serviceDay}${serviceSession ? ` · ${serviceSession}` : ""}` : ""}
       </div>
-      {serviceDay && (
-        <div style={{ fontFamily: FONT, fontSize: 10, color: tokens.ink[3], margin: "-4px 0 8px" }}>
-          Applies to this service day only — other days keep their own layout.
-        </div>
-      )}
+      <div style={{ fontFamily: FONT, fontSize: 10, color: tokens.ink[3], margin: "-4px 0 8px", lineHeight: 1.5 }}>
+        AUTO lets the bookings pick: the layout whose tables match this service&apos;s table
+        combinations (a party on T1-2-3 selects the layout that has a T1-2-3). Tap a layout to
+        pin it for this day only — other days keep picking their own.
+      </div>
       <div style={{ display: "flex", flexWrap: "wrap" }}>
+        <button
+          style={btn(!pinned)}
+          aria-pressed={!pinned}
+          onClick={() => { if (pinned) { setPendingSwitch(null); setSwitchError(""); onUpdateFloorMaps(clearActiveDiningForDay(floorMaps, serviceDay)); } }}
+        >
+          AUTO{layout.autoName ? ` → ${layout.autoName}` : ""}
+        </button>
         {diningMaps.map((m) => (
-          <button key={m.id} style={btn(m.id === activeForDay)} onClick={() => requestSwitch(m.id)}>
-            {m.name}
+          <button key={m.id} style={btn(pinned && m.id === activeForDay)} aria-pressed={pinned && m.id === activeForDay} onClick={() => requestSwitch(m.id)}>
+            {m.name}{pinned && m.id === activeForDay ? " · PINNED" : ""}
           </button>
         ))}
       </div>
+      {pinned && layout.autoMapId !== layout.mapId && (
+        <div style={{ fontFamily: FONT, fontSize: 10, color: tokens.signal.warn, marginTop: 8 }}>
+          {layout.name} is pinned for this day — the bookings would pick {layout.autoName}. Tap AUTO to hand the day back.
+        </div>
+      )}
+      {misfits.length > 0 && !isPerfectFit(layout.fit) && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{ fontFamily: FONT, fontSize: 9, letterSpacing: "0.12em", textTransform: "uppercase", color: tokens.signal.warn, fontWeight: 700, marginBottom: 2 }}>
+            {pinned ? "Not a clean fit" : "No layout fits every booking"} — {layout.name}
+          </div>
+          {misfits.map((r) => (
+            <div key={r.id} style={{ fontFamily: FONT, fontSize: 10, color: tokens.ink[2], padding: "2px 0" }}>
+              <span style={{ fontWeight: 600, color: tokens.ink[1] }}>{r.name || "—"}</span>
+              {` × ${r.guests} · ${misfitText(r)}`}
+            </div>
+          ))}
+        </div>
+      )}
 
       {pendingSwitch && (
         <div style={{ border: `1px solid ${tokens.ink[1]}`, background: tokens.neutral[0], padding: "12px 14px", marginTop: 10 }}>

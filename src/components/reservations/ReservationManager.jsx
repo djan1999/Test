@@ -281,7 +281,7 @@ function generateAllergyHTMLWithEdits(weekResv, allergyTableCourses, allergyEdit
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Weekly Allergy Sheet</title>${ALLERGY_ROBOTO}<style>${css}</style></head><body>${body}</body></html>`;
 }
 
-export default function ReservationManager({ reservations, menuCourses, tables, onUpsert, onDelete, onUpdReservation, onSwapReservations, onExit, serviceDate, activeServiceSession = "dinner", onSetServiceDate, onOpenArchive, courseQuickNotes = {}, profiles = [], assignments = {}, resolveTableFlag = null, hotelGuestsEnabled = false, roomOptions = [] }) {
+export default function ReservationManager({ reservations, menuCourses, tables, onUpsert, onDelete, onUpdReservation, onSwapReservations, onExit, serviceDate, activeServiceSession = "dinner", onSetServiceDate, onOpenArchive, courseQuickNotes = {}, profiles = [], assignments = {}, floorLayoutFor = null, hotelGuestsEnabled = false, roomOptions = [] }) {
   const tableLabel = (tableId) => (tables || []).find((table) => Number(table.id) === Number(tableId))?.displayLabel
     || `T${String(tableId).padStart(2, "0")}`;
   const menuLayouts = useMemo(
@@ -401,6 +401,24 @@ export default function ReservationManager({ reservations, menuCourses, tables, 
     const dayResv   = resvForDate(selectedDay);
     const isService = selectedDay === serviceDate;
     const totalGuests = dayResv.reduce((a, r) => a + (r.data?.guests || 2), 0);
+    // The dining layout each service of this day runs in — picked by its own
+    // bookings (or pinned in Admin → Floor). One per session that has any.
+    const dayLayouts = typeof floorLayoutFor === "function"
+      ? ["lunch", "dinner"]
+        .filter(sess => dayResv.some(r => getResvSession(r) === sess))
+        .map(sess => ({ session: sess, layout: floorLayoutFor(selectedDay, sess) }))
+        .filter(x => x.layout?.mapId)
+      : [];
+    // How one booking sits in its service's layout → a warning chip, or null.
+    const layoutFlagOf = (r) => {
+      const row = dayLayouts.find(x => x.session === getResvSession(r))?.layout?.rowOf?.(r.id);
+      if (!row) return null;
+      if (!row.match) return { text: "NEEDS TABLE", title: `T${row.ids.join("-")} is not on this service's layout` };
+      if (row.conflict) return { text: "SHARES TABLE", title: `Sits at ${row.labels.join(" + ")} with another booking` };
+      if (row.match === "loose" && row.labels.length > 1) return { text: `SPLIT ${row.labels.join(" + ")}`, title: `No layout has T${row.ids.join("-")} as one table` };
+      if (row.short > 0) return { text: `${row.seats} SEATS`, title: `${row.label} seats ${row.seats} — party of ${row.guests}` };
+      return null;
+    };
 
     // Kitchen ticket preview for a reservation
     const ticketResv = ticketId ? dayResv.find(r => r.id === ticketId) : null;
@@ -470,6 +488,16 @@ export default function ReservationManager({ reservations, menuCourses, tables, 
           </div>
         </div>
 
+        {dayLayouts.length > 0 && (
+          <div data-testid="day-layouts" style={{ display: "flex", justifyContent: "center", gap: 14, flexWrap: "wrap", padding: "8px 16px 0", fontFamily: FONT, fontSize: "8px", letterSpacing: "0.12em", textTransform: "uppercase", color: tokens.ink[3] }}>
+            {dayLayouts.map(({ session, layout }) => (
+              <span key={session} title={layout.pinned ? "Pinned in Admin → Floor" : "Picked automatically from this service's table combinations"}>
+                {session} · <strong style={{ color: tokens.ink[1] }}>{layout.name}</strong> · {layout.pinned ? "pinned" : "auto"}
+              </span>
+            ))}
+          </div>
+        )}
+
         {showBreakdown && (
           <ServiceBreakdown
             dateStr={selectedDay}
@@ -497,6 +525,7 @@ export default function ReservationManager({ reservations, menuCourses, tables, 
                 roomOptions={roomOptions}
                 menuLayouts={menuLayouts}
                 liveLayoutId={assignments?.longMenuProfileId || null}
+                floorLayoutFor={floorLayoutFor}
                 onSave={async (row) => { const r = await onUpsert(row); if (r?.ok) { setEditingId(null); setDraftFromReservation(null); } return r; }}
                 onCancel={() => { setEditingId(null); setDraftFromReservation(null); }}
                 onResolveConflict={async (resvId, newTableId) => {
@@ -545,11 +574,15 @@ export default function ReservationManager({ reservations, menuCourses, tables, 
                 <div style={{ padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
                   {/* Table badge */}
                   <div style={{ background: tokens.neutral[50], color: tokens.ink[0], border: `1px solid ${tokens.charcoal.border}`, fontFamily: FONT, fontSize: "11px", fontWeight: 700, letterSpacing: "0.06em", padding: "8px 12px", borderRadius: 0, minWidth: 48, textAlign: "center" }}>{tLabel}</div>
-                  {/* The assigned table doesn't resolve in the ACTIVE floor
-                      layout (e.g. T5 while Layout B runs) — flag it. */}
-                  {typeof resolveTableFlag === "function" && resolveTableFlag(r)?.needsTable && (
-                    <span style={{ fontFamily: FONT, fontSize: "8px", letterSpacing: "0.10em", fontWeight: 700, color: tokens.signal.warn, border: `1px solid ${tokens.signal.warn}`, padding: "3px 7px", borderRadius: 0, textTransform: "uppercase", flexShrink: 0 }}>NEEDS TABLE</span>
-                  )}
+                  {/* The booking doesn't sit cleanly in its service's floor
+                      layout (a table that isn't there, a shared tile, a
+                      combination no layout has) — flag it. */}
+                  {(() => {
+                    const flag = layoutFlagOf(r);
+                    return flag ? (
+                      <span title={flag.title} style={{ fontFamily: FONT, fontSize: "8px", letterSpacing: "0.10em", fontWeight: 700, color: tokens.signal.warn, border: `1px solid ${tokens.signal.warn}`, padding: "3px 7px", borderRadius: 0, textTransform: "uppercase", flexShrink: 0 }}>{flag.text}</span>
+                    ) : null;
+                  })()}
                   {/* Info */}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontFamily: FONT, fontSize: "13px", color: tokens.ink[0], fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -624,6 +657,7 @@ export default function ReservationManager({ reservations, menuCourses, tables, 
                       roomOptions={roomOptions}
                       menuLayouts={menuLayouts}
                       liveLayoutId={assignments?.longMenuProfileId || null}
+                      floorLayoutFor={floorLayoutFor}
                       onSave={async (row) => { const r = await onUpsert(row); if (r?.ok) { setEditingId(null); setDraftFromReservation(null); } return r; }}
                       onCancel={() => { setEditingId(null); setDraftFromReservation(null); }}
                       onResolveConflict={async (resvId, newTableId) => {

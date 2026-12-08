@@ -60,3 +60,43 @@ describe("FloorPanel layout activation readiness", () => {
     await waitFor(() => expect(props.onUpdateFloorMaps).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("FloorPanel — AUTO layout vs a pinned day", () => {
+  const DAY = "2026-07-15";
+  const party = (id, ids, guests) => ({
+    id, table_id: ids[0], date: DAY,
+    data: { resName: id, guests, service_session: "dinner", tableGroup: ids.length > 1 ? ids : [] },
+  });
+
+  it("AUTO is on by default and names the layout the bookings pick", () => {
+    // a party of 3 on T9 — only Layout B's T9 seats three
+    render(<FloorPanel floorMaps={buildDefaultFloorMaps()} reservations={[party("p", [9], 3)]}
+      serviceDay={DAY} serviceSession="dinner" onUpdateFloorMaps={vi.fn()} />);
+    const auto = screen.getByRole("button", { name: "AUTO → LAYOUT B" });
+    expect(auto).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "LAYOUT B" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("tapping the layout AUTO already runs pins it (through the confirm)", async () => {
+    const onUpdateFloorMaps = vi.fn();
+    render(<FloorPanel floorMaps={buildDefaultFloorMaps()} reservations={[]} serviceDay={DAY} serviceSession="dinner"
+      onUpdateFloorMaps={onUpdateFloorMaps} onApplyLayoutSwitch={vi.fn(async () => ({ ok: true }))} />);
+    fireEvent.click(screen.getByRole("button", { name: "LAYOUT A" }));
+    fireEvent.click(screen.getByRole("button", { name: "CONFIRM SWITCH" }));
+    await waitFor(() => expect(onUpdateFloorMaps).toHaveBeenCalledTimes(1));
+    expect(onUpdateFloorMaps.mock.calls[0][0].activeDiningByDate).toEqual({ [DAY]: "dining_a" });
+  });
+
+  it("a pinned day shows PINNED and AUTO hands it back to the bookings", () => {
+    const onUpdateFloorMaps = vi.fn();
+    const maps = { ...buildDefaultFloorMaps(), activeDiningByDate: { [DAY]: "dining_a" } };
+    render(<FloorPanel floorMaps={maps} reservations={[party("p", [9], 3)]} serviceDay={DAY} serviceSession="dinner"
+      onUpdateFloorMaps={onUpdateFloorMaps} />);
+    expect(screen.getByRole("button", { name: "LAYOUT A · PINNED" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/the bookings would pick LAYOUT B/)).toBeInTheDocument();
+    // and says why A is not a clean fit for the party
+    expect(screen.getByText(/T9 seats 2 — party of 3/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "AUTO → LAYOUT B" }));
+    expect(onUpdateFloorMaps.mock.calls[0][0].activeDiningByDate).toEqual({});
+  });
+});

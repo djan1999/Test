@@ -111,6 +111,7 @@ export default function AdminLayout({
   floorMaps = null,
   floorReservations = [],
   layoutServiceDay = null,
+  layoutServiceSession = null,
   boardTables = [],
   onUpdateFloorMaps = null,
   onApplyLayoutSwitch = null,
@@ -595,6 +596,7 @@ export default function AdminLayout({
               tableIds={(restaurantConfig?.tables || []).map((table) => Number(table.id))}
               reservations={floorReservations}
               serviceDay={layoutServiceDay}
+              serviceSession={layoutServiceSession}
               boardTables={boardTables}
               onUpdateFloorMaps={onUpdateFloorMaps}
               onApplyLayoutSwitch={onApplyLayoutSwitch}

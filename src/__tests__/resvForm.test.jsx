@@ -12,6 +12,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import ResvForm from "../components/reservations/ResvForm.jsx";
 import CenteredModal from "../components/ui/CenteredModal.jsx";
 import { blankTable } from "../utils/tableHelpers.js";
+import { buildDefaultFloorMaps, describeServiceLayout } from "../utils/floorMaps.js";
 
 if (typeof window !== "undefined" && !window.ResizeObserver) {
   window.ResizeObserver = class {
@@ -263,5 +264,50 @@ describe("ResvForm — per-guest restrictions", () => {
       { pos: null, note: "no_pork" },
       { pos: null, note: "no_alcohol" },
     ]);
+  });
+});
+
+describe("floor layout preview — the booking picks the room", () => {
+  const DAY = "2026-07-10";
+  // LAYOUT C: Layout A with a six-top "T1-2-3" in place of T1 and T2-3
+  const mapsWithC = () => {
+    const base = buildDefaultFloorMaps();
+    const a = base.maps.find((m) => m.id === "dining_a");
+    const six = {
+      label: "T1-2-3", shape: "rect", x: 8, y: 8, w: 46, h: 10, boardIds: [1, 2, 3],
+      seats: [1, 2, 3, 4, 5, 6].map((no) => ({ no, side: "N", offset: 0.5 })),
+    };
+    return { ...base, maps: [...base.maps, { ...a, id: "dining_c", name: "LAYOUT C", tables: [six, ...a.tables.filter((t) => !["T1", "T2-3"].includes(t.label))] }] };
+  };
+
+  it("one tap on a layout combination books it — and the floor follows", async () => {
+    const maps = mapsWithC();
+    const onSave = vi.fn(async () => ({ ok: true }));
+    render(
+      <ResvForm
+        initial={{ date: DAY, table_id: null, data: { service_session: "dinner", guests: 6 } }}
+        tables={tables} reservations={[]} excludeId={null}
+        onSave={onSave} onCancel={vi.fn()}
+        floorLayoutFor={(date, session, draft) => describeServiceLayout(maps, [], date, session, draft)}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "T1-2-3 · 6" }));
+    expect(screen.getByTestId("resv-floor-layout")).toHaveTextContent("LAYOUT C (auto) — T1-2-3 · 6 seats");
+    fireEvent.click(screen.getByText("SAVE"));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ table_id: 1, data: { tableGroup: [1, 2, 3], guests: 6 } });
+  });
+
+  it("warns when the combination is no single table in any layout", () => {
+    const maps = buildDefaultFloorMaps();
+    render(
+      <ResvForm
+        initial={{ id: "r", date: DAY, table_id: 1, data: { service_session: "dinner", guests: 6, tableGroup: [1, 2, 3] } }}
+        tables={tables} reservations={[]} excludeId="r"
+        onSave={vi.fn()} onCancel={vi.fn()}
+        floorLayoutFor={(date, session, draft) => describeServiceLayout(maps, [], date, session, draft)}
+      />
+    );
+    expect(screen.getByTestId("resv-floor-layout")).toHaveTextContent("no layout has T1-2-3 as one table — seated across T1 + T2-3");
   });
 });
