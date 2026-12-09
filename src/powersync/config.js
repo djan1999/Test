@@ -14,9 +14,29 @@
 // — Vite inlines VITE_ vars into the client bundle anyway, and auth is via the
 // Supabase JWT. The deployed Sync Streams hard-scope each client to ONLY its own
 // workspace(s) via workspace_members, so no cross-tenant data can reach a device.
-export const POWERSYNC_URL =
-  import.meta.env.VITE_POWERSYNC_URL ??
-  "https://6a2edf200ef84ed671a1a45e.powersync.journeyapps.com";
+const DEFAULT_POWERSYNC_URL = "https://6a2edf200ef84ed671a1a45e.powersync.journeyapps.com";
+
+// OUTAGE SWITCH. Instances listed here are known to be offline, so a build
+// that still points at one (the baked default OR a VITE_POWERSYNC_URL nobody
+// has changed yet) runs on the direct-Supabase realtime fallback instead of a
+// sync stream that can never connect. Without this a tablet that synced before
+// boots on its last local copy and never sees another device's change.
+//
+// 09.12.2026: the default instance's hostname stopped resolving and Postgres
+// had no PowerSync replication slot. Pointing VITE_POWERSYNC_URL at a NEW
+// instance re-enables PowerSync with no code change; if this same instance is
+// reactivated, remove it from the list.
+const OFFLINE_POWERSYNC_URLS = new Set([DEFAULT_POWERSYNC_URL]);
+
+const normalizeUrl = (url) => String(url ?? "").trim().replace(/\/+$/, "");
+
+// Exported for tests: the URL the app should actually connect to ("" = off).
+export function resolvePowerSyncUrl(configured) {
+  const url = normalizeUrl(configured ?? DEFAULT_POWERSYNC_URL);
+  return OFFLINE_POWERSYNC_URLS.has(url) ? "" : url;
+}
+
+export const POWERSYNC_URL = resolvePowerSyncUrl(import.meta.env.VITE_POWERSYNC_URL);
 
 // Enabled app-wide: on for every workspace whenever a URL is configured and a
 // workspace is active (Demo and restaurants alike). Per-workspace data isolation
