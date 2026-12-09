@@ -16,24 +16,25 @@
 // workspace(s) via workspace_members, so no cross-tenant data can reach a device.
 const DEFAULT_POWERSYNC_URL = "https://6a2edf200ef84ed671a1a45e.powersync.journeyapps.com";
 
-// OUTAGE SWITCH. Instances listed here are known to be offline, so a build
-// that still points at one (the baked default OR a VITE_POWERSYNC_URL nobody
+// OUTAGE SWITCH. An instance listed here is known to be offline, so a build
+// that still points at it (the baked default OR a VITE_POWERSYNC_URL nobody
 // has changed yet) runs on the direct-Supabase realtime fallback instead of a
 // sync stream that can never connect. Without this a tablet that synced before
 // boots on its last local copy and never sees another device's change.
 //
-// 09.12.2026: the default instance's hostname stopped resolving and Postgres
-// had no PowerSync replication slot. Pointing VITE_POWERSYNC_URL at a NEW
-// instance re-enables PowerSync with no code change; if this same instance is
-// reactivated, remove it from the list.
-const OFFLINE_POWERSYNC_URLS = new Set([DEFAULT_POWERSYNC_URL]);
+// Empty in normal operation. History: 09.12.2026 the default instance was
+// deprovisioned (PowerSync's free plan removes an instance with no deploys and
+// no client connections for 7 days) and was listed here until it was
+// redeployed the same evening. To use the switch again, add the dead URL,
+// merge, and remove it once the instance answers.
+const OFFLINE_POWERSYNC_URLS = new Set([]);
 
 const normalizeUrl = (url) => String(url ?? "").trim().replace(/\/+$/, "");
 
 // Exported for tests: the URL the app should actually connect to ("" = off).
-export function resolvePowerSyncUrl(configured) {
+export function resolvePowerSyncUrl(configured, offline = OFFLINE_POWERSYNC_URLS) {
   const url = normalizeUrl(configured ?? DEFAULT_POWERSYNC_URL);
-  return OFFLINE_POWERSYNC_URLS.has(url) ? "" : url;
+  return offline.has(url) ? "" : url;
 }
 
 export const POWERSYNC_URL = resolvePowerSyncUrl(import.meta.env.VITE_POWERSYNC_URL);
