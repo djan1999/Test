@@ -14,6 +14,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import KitchenBoard from "../components/kitchen/KitchenBoard.jsx";
 import Header from "../components/ui/Header.jsx";
+import { normalizeKitchenColumns, KITCHEN_COLUMN_OPTIONS } from "../lib/kitchenColumns.js";
 
 if (typeof window !== "undefined" && !window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -37,11 +38,12 @@ const table = (id) => ({
 
 const origW = window.innerWidth, origH = window.innerHeight;
 const setViewport = (w, h) => { window.innerWidth = w; window.innerHeight = h; };
-const renderBoard = () => {
+const renderBoard = (props = {}) => {
   let r;
-  act(() => { r = render(<KitchenBoard tables={[table(1)]} menuCourses={COURSES} upd={vi.fn()} updMany={vi.fn()} />); });
+  act(() => { r = render(<KitchenBoard tables={[table(1)]} menuCourses={COURSES} upd={vi.fn()} updMany={vi.fn()} {...props} />); });
   return r;
 };
+const gridColumns = (container) => [...container.querySelectorAll("div")].find(d => d.style.display === "grid")?.style.gridTemplateColumns;
 const courseFontSize = () => screen.getByText("Course 2").style.fontSize;
 const tableNumberSize = () => screen.getByText("T1").style.fontSize;
 
@@ -93,5 +95,45 @@ describe("kitchen header on the 1080p panel", () => {
     expect(screen.getByRole("button", { name: "terrace" }).style.fontSize).toBe("8px");
     expect(screen.getByRole("button", { name: "EXIT" }).style.fontSize).toBe("9px");
     window.innerWidth = origW; window.innerHeight = origH;
+  });
+});
+
+describe("ticket columns on the 1080p panel", () => {
+  afterEach(() => { window.innerWidth = origW; window.innerHeight = origH; });
+
+  it("offers 5, 6 or 7 and falls back to 5 for anything else", () => {
+    expect(KITCHEN_COLUMN_OPTIONS).toEqual([5, 6, 7]);
+    expect(normalizeKitchenColumns("6")).toBe(6);
+    expect(normalizeKitchenColumns(7)).toBe(7);
+    expect(normalizeKitchenColumns(null)).toBe(5);
+    expect(normalizeKitchenColumns("12")).toBe(5);
+  });
+
+  it("runs the chosen number of columns at 1920×1080", () => {
+    setViewport(1920, 1080);
+    const { container } = renderBoard({ columns: 7 });
+    expect(gridColumns(container)).toBe("repeat(7, minmax(0, 1fr))");
+  });
+
+  it("keeps five columns on the 1280×720 panel whatever is chosen", () => {
+    // Seven columns of a 1280px screen are too narrow to read.
+    setViewport(1280, 720);
+    const { container } = renderBoard({ columns: 7 });
+    expect(gridColumns(container)).toBe("repeat(5, minmax(0, 1fr))");
+  });
+
+  it("steps the header down at seven columns but keeps the course text", () => {
+    setViewport(1920, 1080);
+    renderBoard({ columns: 7 });
+    expect(tableNumberSize()).toBe("22px");
+    expect(courseFontSize()).toBe("15.5px");
+  });
+
+  it("puts a COLUMNS switch in the header that reports the pick", () => {
+    const onChange = vi.fn();
+    render(<Header modeLabel="KITCHEN" large columnSwitch={{ options: [5, 6, 7], active: 5, onChange }} onExit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "5 columns" })).toHaveAttribute("aria-pressed", "true");
+    act(() => { screen.getByRole("button", { name: "7 columns" }).click(); });
+    expect(onChange).toHaveBeenCalledWith(7);
   });
 });

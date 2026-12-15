@@ -58,6 +58,8 @@ export default function KitchenMinimap({
   // The panel at its real 1080p: a ticket cell is ~370px wide there, so the
   // map grows to fill one instead of sitting as a 260px stamp in the corner.
   large = false,
+  // Explicit width (px) — the 1080p board passes one ticket cell's width.
+  width = null,
 }) {
   const diningMap = getActiveDiningMap(floorMaps);
   const terraceMap = getTerraceMap(floorMaps);
@@ -238,7 +240,7 @@ export default function KitchenMinimap({
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       style={{
-        width: large ? 360 : 260, maxWidth: "42vw",
+        width: width || (large ? 360 : 260), maxWidth: "42vw",
         display: "flex", flexDirection: "column", gap: 4,
         background: tokens.ink.bg, border: `1px solid ${tokens.ink[4]}`,
         padding: 6, touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none",

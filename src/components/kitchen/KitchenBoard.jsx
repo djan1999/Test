@@ -15,6 +15,7 @@ import { POUR_MODE_LABEL, POUR_MODE_TITLE, normalizePourMode, seatPourMode } fro
 import { digestivoAnchorKeys, isDigestivoAnchor, digestivoSeatOrders, digestivoCount } from "../../utils/digestivo.js";
 import { useIsMobile } from "../../hooks/useIsMobile.js";
 import { useIsWallPanel } from "../../hooks/useIsWallPanel.js";
+import { normalizeKitchenColumns } from "../../lib/kitchenColumns.js";
 import { shareGroups, shareMates } from "../../utils/seatExtras.js";
 
 // Lazy so the minimap's floor geometry only loads on the large kitchen panel
@@ -42,6 +43,14 @@ const WALL_DZ = {
   rowPad: "2px 10px", seatChipPad: "1px 6px", seatFont: "11px",
   coursePad: "3.5px 10px 3.5px 8px", courseFont: "15.5px", courseLH: 1.1, courseGlyph: "14px", modsFont: "12.5px",
   fireFont: "15px", firePad: "6px 8px", setFont: "13px", undoFont: "11px",
+};
+// Seven columns (~263px tickets): the header's one-line "2 PAX 18:30 arr.
+// 19:05" clipped its arrival time at wall size, so the table number, counter
+// and that row step down. Course text — what the chef reads across the room —
+// keeps its wall size.
+const WALL_NARROW_DZ = {
+  tNum: "22px", tNumGroup: "16px", counterFont: "16px",
+  metaFont: "11.5px", metaSubFont: "9.5px", badgeFont: "9px",
 };
 
 
@@ -152,7 +161,7 @@ export function LayoutBadge({ table, profiles, assignments, pad = "1px 5px", fon
   );
 }
 
-export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragListeners, profiles = [], assignments = {}, kitchenTemplate = null, editable = false, quickNotes = {}, compact = false, wall = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
+export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragListeners, profiles = [], assignments = {}, kitchenTemplate = null, editable = false, quickNotes = {}, compact = false, wall = false, narrow = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
   // Density. Compact keeps two full rows of tickets on a 720px-tall kitchen
   // display (32" 1280×720 → 5 columns × 2 rows = 10 tickets). Gated to large
   // boards by the caller.
@@ -178,6 +187,7 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
     courseListMax: 208, fireFont: "12px", firePad: "9px 8px", setFont: "10px", undoFont: "9px",
     badgeFont: "8px", metaFont: "10px", metaSubFont: "9px",
     ...(wall ? WALL_DZ : null),
+    ...(wall && narrow ? WALL_NARROW_DZ : null),
   } : {
     headerPad: "7px 10px", tNum: "22px", tNumGroup: "16px", nameFont: "12px", nameWrap: "wrap",
     counterFont: "16px", badgePad: "1px 5px", showGrip: true,
@@ -1498,7 +1508,7 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
   );
 }
 
-export function SortableTicket({ table, menuCourses, upd, isDragging, anyDragging, profiles = [], assignments = {}, compact = false, wall = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
+export function SortableTicket({ table, menuCourses, upd, isDragging, anyDragging, profiles = [], assignments = {}, compact = false, wall = false, narrow = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({
     id: table.id,
   });
@@ -1543,6 +1553,7 @@ export function SortableTicket({ table, menuCourses, upd, isDragging, anyDraggin
           assignments={assignments}
           compact={compact}
           wall={wall}
+          narrow={narrow}
           quickAccess={quickAccess}
           heightCap={heightCap}
           roomGaps={roomGaps}
@@ -1851,7 +1862,14 @@ export function UpcomingBanner({ table: t, compact = false, profiles = [], assig
   );
 }
 
-export default function KitchenBoard({ tables, menuCourses, upd, updMany, profiles = [], assignments = {}, historyGapsByMenu = null, persistedOrder = null, onOrderChange = null, onSeat = null, floorMaps = null, floorStatus = null, reservations = [], onAssignTerrace = null, onSwapSeats = null, onCycleFloorStatus = null, onSendSetToKitchen = null }) {
+// One ticket cell's width on the 1080p panel: the board's 16px side padding,
+// 8px grid gaps, less a little air so the docked map never touches a card.
+function minimapCellWidth(cols) {
+  const w = typeof window !== "undefined" ? window.innerWidth : 1920;
+  return Math.max(200, Math.min(360, Math.floor((w - 32 - 8 * (cols - 1)) / cols) - 8));
+}
+
+export default function KitchenBoard({ tables, menuCourses, upd, updMany, profiles = [], assignments = {}, historyGapsByMenu = null, columns = 5, persistedOrder = null, onOrderChange = null, onSeat = null, floorMaps = null, floorStatus = null, reservations = [], onAssignTerrace = null, onSwapSeats = null, onCycleFloorStatus = null, onSendSetToKitchen = null }) {
   // A party still out on the terrace (t._visit, decorated by App) gets its
   // ticket BEFORE the dining table is seated — the kitchen fires the opening
   // courses from here while the guests are outside.
@@ -1937,6 +1955,11 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
   const compact = largeBoard;
   // The panel at its real 1920×1080: compact layout, wall-sized type.
   const wall = useIsWallPanel() && compact;
+  // Columns on the large board. The 1080p panel lets each device pick 5, 6 or
+  // 7 (lib/kitchenColumns.js) — narrower tickets, never shorter, so a full menu
+  // still fits; everywhere else it stays the fixed 5 the 720 panel was built on.
+  const cols = wall ? normalizeKitchenColumns(columns) : 5;
+  const narrowTickets = wall && cols >= 7;
 
   // Pin two rows to the screen (see useTicketRowHeight). Keyed off width only —
   // the height floor is applied on the measurement itself, so a panel mounted
@@ -1948,12 +1971,12 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
   const rowHeight = useTicketRowHeight(gridRef, fitRows, gridGap);
 
   // The minimap lives in the empty bottom-right of the board and must NEVER
-  // push a ticket. Only the large kitchen panel runs the fixed 5-up grid where
-  // "spare space" is well defined; there, a full wall is exactly two rows of
-  // five (10 cards), so the map shows at ≤9 cards and the 10th card reclaims
-  // its cell. It renders as a normal grid child forced to the last column, so
-  // it always lands on a free right-edge cell and can't overlap a card.
-  const showMinimap = largeBoard && !!floorMaps && displayTables.length <= 9;
+  // push a ticket. Only the large kitchen panel runs the fixed-column grid
+  // where "spare space" is well defined; there, a full wall is exactly two
+  // rows (2 × cols cards), so the map shows while the last cell is free and
+  // the card that fills it takes the space back. It is docked over that
+  // bottom-right cell, so it can't overlap a card.
+  const showMinimap = largeBoard && !!floorMaps && displayTables.length <= cols * 2 - 1;
 
   // Keep order in sync when tables/banners are added/removed. A seated table
   // keeps the slot its banner held; brand-new cards slot in by time.
@@ -2093,14 +2116,14 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
       <SortableContext items={order} strategy={rectSortingStrategy}>
         <div style={{ paddingBottom: 8 }}>
           {/* Responsive grid. Large boards (≥1100px, e.g. a 32" 1280×720 panel)
-              always run 5 fixed columns so 10 tickets show as two full rows
-              and a sparse board keeps the same ticket size. Narrower screens
+              always run fixed columns (5; 5/6/7 at 1080p) so a full wall is
+              two full rows and a sparse board keeps the same ticket size. Narrower screens
               auto-fill. Upcoming banners share the grid: each one holds the
               cell its ticket expands into on seating. */}
           <div ref={gridRef} style={{
             display: "grid",
             gridTemplateColumns: largeBoard
-              ? "repeat(5, minmax(0, 1fr))"
+              ? `repeat(${cols}, minmax(0, 1fr))`
               : "repeat(auto-fill, minmax(210px, 1fr))",
             alignItems: "start",
             gap: gridGap,
@@ -2128,6 +2151,7 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
                 assignments={assignments}
                 compact={compact}
                 wall={wall}
+                narrow={narrowTickets}
                 quickAccess={!!upd}
                 heightCap={rowHeight}
                 roomGaps={roomGaps}
@@ -2156,6 +2180,7 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
                 assignments={assignments}
                 compact={compact}
                 wall={wall}
+                narrow={narrowTickets}
                 // Same cap as the grid, so a lifted ticket is the size of the
                 // hole it left rather than growing under the chef's finger.
                 heightCap={rowHeight}
@@ -2166,14 +2191,17 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
       </DragOverlay>
     </DndContext>
     {/* Minimap — docked to the board's spare bottom-right. Only shown on the
-        large kitchen panel and only when the wall isn't full (≤9 of 10
-        tickets), so it sits in empty space below/beside the cards rather than
-        over them; the 10th ticket takes the space back and it hides. */}
+        large kitchen panel and only when the wall isn't full (the last cell
+        is free), so it sits in empty space below/beside the cards rather than
+        over them; the ticket that fills the wall takes the space back and it
+        hides. On the 1080p panel it is as wide as one ticket cell, so six or
+        seven columns never push it over a neighbour. */}
     {showMinimap && (
       <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 20 }}>
         <Suspense fallback={null}>
           <KitchenMinimap
             large={wall}
+            width={wall ? minimapCellWidth(cols) : null}
             floorMaps={floorMaps}
             tables={displayTables}
             floorStatus={floorStatus}
