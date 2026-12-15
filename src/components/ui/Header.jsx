@@ -76,6 +76,10 @@ export default function Header({
   // bar with bigger type and touch targets, so it reads from the pass and the
   // view switch is a finger-sized target instead of a 20px strip.
   large = false,
+  // Kitchen ticket density on the 1080p panel — { options: [5, 6, 7],
+  // active, onChange }. Right side, beside the clock: it is a setting, not a
+  // view, so it stays out of the TICKETS / TERRACE / DINING ROOM switch.
+  columnSwitch = null,
 }) {
   const isMobile = useIsMobile(BP.sm);
 
@@ -170,6 +174,35 @@ export default function Header({
 
         {/* Right — clock, then action buttons */}
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+
+          {columnSwitch && (
+            <div role="group" aria-label="Ticket columns" style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+              <span style={{
+                fontFamily: FONT, fontSize: large ? "11px" : "8px", letterSpacing: "0.12em",
+                textTransform: "uppercase", color: ink[3], marginRight: 8, whiteSpace: "nowrap",
+              }}>COLUMNS</span>
+              {columnSwitch.options.map(n => {
+                const on = columnSwitch.active === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${n} columns`}
+                    onClick={() => columnSwitch.onChange(n)}
+                    style={{
+                      fontFamily: FONT, fontSize: large ? "13px" : "9px", fontWeight: on ? 700 : 400,
+                      padding: large ? "9px 14px" : "5px 9px", marginLeft: -1,
+                      border: `1px solid ${on ? charcoal.default : ink[4]}`,
+                      background: on ? charcoal.default : neutral[0],
+                      color: on ? neutral[0] : ink[2],
+                      borderRadius: 0, cursor: "pointer", touchAction: "manipulation",
+                    }}
+                  >{n}</button>
+                );
+              })}
+            </div>
+          )}
 
           {showClock && <Clock isMobile={isMobile} large={large} />}
 

@@ -72,6 +72,7 @@ import { mergeKitchenAlert, setCourseRestrictions } from "./utils/kitchenAlerts.
 import { useIsMobile, BP } from "./hooks/useIsMobile.js";
 import { useFullscreenBoost } from "./hooks/useIsFullscreen.js";
 import { useIsWallPanel } from "./hooks/useIsWallPanel.js";
+import { KITCHEN_COLUMN_OPTIONS, normalizeKitchenColumns } from "./lib/kitchenColumns.js";
 import { useModalEscape } from "./hooks/useModalEscape.js";
 import {
   DEFAULT_RESTRICTIONS,
@@ -478,6 +479,19 @@ export default function App() {
     try { return localStorage.getItem(workspaceKey("milka_kitchen_floor_map")) === "dining" ? "dining" : "terrace"; }
     catch { return "terrace"; }
   });
+  // How many ticket columns the kitchen board runs on the 1080p panel
+  // (5 / 6 / 7 → 10 / 12 / 14 tickets on the wall). Per device: each screen
+  // picks what suits where it hangs. Only offered on the wall panel — at
+  // 1280×720 six or seven columns are too narrow to read.
+  const [kitchenColumns, setKitchenColumns] = useState(() => {
+    try { return normalizeKitchenColumns(localStorage.getItem(workspaceKey("milka_kitchen_columns"))); }
+    catch { return KITCHEN_COLUMN_OPTIONS[0]; }
+  });
+  const changeKitchenColumns = (n) => {
+    const next = normalizeKitchenColumns(n);
+    setKitchenColumns(next);
+    try { localStorage.setItem(workspaceKey("milka_kitchen_columns"), String(next)); } catch {}
+  };
   const changeKitchenView = (key) => {
     if (key === "tickets") { enterMode("display"); return; }
     setKitchenFloorMap(key);
@@ -5314,6 +5328,12 @@ export default function App() {
           active: mode === "display" ? "tickets" : kitchenFloorMap,
           onChange: changeKitchenView,
         } : null}
+        // Ticket density, on the TICKETS view of the 1080p panel only.
+        columnSwitch={kitchenWall && renderMode === "display" && serviceDate ? {
+          options: KITCHEN_COLUMN_OPTIONS,
+          active: kitchenColumns,
+          onChange: changeKitchenColumns,
+        } : null}
         {...hProps}
       />
       {pastDateWarningEl}
@@ -5358,6 +5378,7 @@ export default function App() {
           ) : (
           <KitchenBoard
             tables={kitchenTables}
+            columns={kitchenColumns}
             menuCourses={activeMenuCourses}
             upd={upd}
             updMany={updMany}
