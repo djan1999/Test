@@ -10,7 +10,7 @@ const { ink, rule, neutral, green, red, charcoal, tint } = tokens;
 // The clock is its own component so its per-minute tick re-renders four
 // characters instead of the whole bar (and so headers without a clock run no
 // timer at all — the hook only mounts where it is asked for).
-function Clock({ isMobile }) {
+function Clock({ isMobile, large }) {
   const now = useClock();
   const time = formatClock(now);
 
@@ -20,7 +20,7 @@ function Clock({ isMobile }) {
       aria-label={`Time ${time}`}
       style={{
         fontFamily:        FONT,
-        fontSize:          isMobile ? "15px" : "16px",
+        fontSize:          large ? "22px" : isMobile ? "15px" : "16px",
         fontWeight:        500,
         letterSpacing:     "0.06em",
         fontVariantNumeric: "tabular-nums",
@@ -72,17 +72,21 @@ export default function Header({
   // kitchen panel a separate toggle row cost a whole row of ticket space —
   // { options: [[key, label], …], active, onChange }.
   viewSwitch = null,
+  // The kitchen panel at its real 1080p (hooks/useIsWallPanel.js): the same
+  // bar with bigger type and touch targets, so it reads from the pass and the
+  // view switch is a finger-sized target instead of a 20px strip.
+  large = false,
 }) {
   const isMobile = useIsMobile(BP.sm);
 
   // Base action button — editorial, no-radius, mono 9px
   const btn = {
     fontFamily:    FONT,
-    fontSize:      isMobile ? "10px" : "9px",
+    fontSize:      large ? "12px" : isMobile ? "10px" : "9px",
     letterSpacing: "0.12em",
     textTransform: "uppercase",
     fontWeight:    400,
-    padding:       isMobile ? "12px 14px" : "7px 11px",
+    padding:       large ? "10px 15px" : isMobile ? "12px 14px" : "7px 11px",
     border:        `${rule.hairline} solid ${ink[3]}`,
     borderRadius:  0,
     cursor:        "pointer",
@@ -119,7 +123,7 @@ export default function Header({
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 10 : 14, minWidth: 0 }}>
           <span style={{
             fontFamily:    FONT,
-            fontSize:      isMobile ? "11px" : "12px",
+            fontSize:      large ? "17px" : isMobile ? "11px" : "12px",
             fontWeight:    700,
             letterSpacing: "0.28em",
             color:         ink[0],
@@ -128,7 +132,7 @@ export default function Header({
           {modeLabel && (
             <span style={{
               fontFamily:    FONT,
-              fontSize:      "9px",
+              fontSize:      large ? "12px" : "9px",
               letterSpacing: "0.14em",
               textTransform: "uppercase",
               fontWeight:    400,
@@ -146,9 +150,9 @@ export default function Header({
                     type="button"
                     onClick={() => viewSwitch.onChange(key)}
                     style={{
-                      fontFamily: FONT, fontSize: "8px", letterSpacing: "0.12em",
+                      fontFamily: FONT, fontSize: large ? "12px" : "8px", letterSpacing: "0.12em",
                       textTransform: "uppercase", fontWeight: on ? 600 : 400,
-                      padding: isMobile ? "8px 10px" : "5px 10px", marginLeft: -1,
+                      padding: large ? "10px 18px" : isMobile ? "8px 10px" : "5px 10px", marginLeft: -1,
                       border: `1px solid ${on ? charcoal.default : ink[4]}`,
                       background: on ? charcoal.default : neutral[0],
                       color: on ? neutral[0] : ink[2],
@@ -167,7 +171,7 @@ export default function Header({
         {/* Right — clock, then action buttons */}
         <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 5 : 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
 
-          {showClock && <Clock isMobile={isMobile} />}
+          {showClock && <Clock isMobile={isMobile} large={large} />}
 
           {showAddRes && (
             <button onClick={onAddRes} style={{ ...btn, border: `${rule.hairline} solid ${ink[0]}`, fontWeight: 600 }}>
@@ -199,9 +203,9 @@ export default function Header({
             title={onOpenHealth ? "Device health" : undefined}
             style={{
               fontFamily:    FONT,
-              fontSize:      isMobile ? "10px" : "9px",
+              fontSize:      large ? "12px" : isMobile ? "10px" : "9px",
               letterSpacing: "0.12em",
-              padding:       isMobile ? "12px 12px" : "7px 10px",
+              padding:       large ? "10px 13px" : isMobile ? "12px 12px" : "7px 10px",
               border:        `${rule.hairline} solid ${syncBorder}`,
               borderRadius:  0,
               background:    syncBg,

@@ -14,6 +14,7 @@ import { extraPairingLabel, extraPairingForSeat } from "../../constants/pairings
 import { POUR_MODE_LABEL, POUR_MODE_TITLE, normalizePourMode, seatPourMode } from "../../utils/pourMode.js";
 import { digestivoAnchorKeys, isDigestivoAnchor, digestivoSeatOrders, digestivoCount } from "../../utils/digestivo.js";
 import { useIsMobile } from "../../hooks/useIsMobile.js";
+import { useIsWallPanel } from "../../hooks/useIsWallPanel.js";
 import { shareGroups, shareMates } from "../../utils/seatExtras.js";
 
 // Lazy so the minimap's floor geometry only loads on the large kitchen panel
@@ -24,6 +25,25 @@ const KitchenMinimap = lazy(() => import("./KitchenMinimap.jsx"));
 // (5-up grid + compact tickets). A 32" 1280×720 kitchen panel lands above it;
 // tablets and phones stay on the roomy layout.
 const LARGE_BOARD_BP = 1100;
+
+// ── The same panel at its real 1080p ──────────────────────────
+// The compact sizes were tuned while Android drew the 32" panel at density 1.5
+// (a 1280×720 viewport). Set to its true 1920×1080 the panel draws them at two
+// thirds of that size: the grid and the two-row fit scale on their own, the
+// px sizes do not. These overrides (see hooks/useIsWallPanel.js for when they
+// apply) are measured, not guessed: at 1920×1080 with a 15-course menu a ticket
+// comes out ~490px against a ~495px half-screen cap, so all fifteen courses
+// show without scrolling at 15.5px (the 720 panel scrolled its list at 11.5px).
+// Longer menus give way in the course list, exactly as before.
+const WALL_DZ = {
+  headerPad: "5px 10px", tNum: "26px", tNumGroup: "19px",
+  counterFont: "19px", badgePad: "1px 5px", badgeFont: "10px",
+  metaFont: "13px", metaSubFont: "11px",
+  rowPad: "2px 10px", seatChipPad: "1px 6px", seatFont: "11px",
+  coursePad: "3.5px 10px 3.5px 8px", courseFont: "15.5px", courseLH: 1.1, courseGlyph: "14px", modsFont: "12.5px",
+  fireFont: "15px", firePad: "6px 8px", setFont: "13px", undoFont: "11px",
+};
+
 
 // ── Two rows, no scroll ───────────────────────────────────────
 // A wall panel is read from across the kitchen, not scrolled: whatever is on
@@ -132,7 +152,7 @@ export function LayoutBadge({ table, profiles, assignments, pad = "1px 5px", fon
   );
 }
 
-export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragListeners, profiles = [], assignments = {}, kitchenTemplate = null, editable = false, quickNotes = {}, compact = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
+export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragListeners, profiles = [], assignments = {}, kitchenTemplate = null, editable = false, quickNotes = {}, compact = false, wall = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
   // Density. Compact keeps two full rows of tickets on a 720px-tall kitchen
   // display (32" 1280×720 → 5 columns × 2 rows = 10 tickets). Gated to large
   // boards by the caller.
@@ -156,6 +176,8 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
     coursePad: "4px 9px 4px 7px", courseFont: "11.5px", courseLH: 1.2, courseGap: 6, courseGlyph: "12px", modsFont: "9.5px",
     footerPad: "5px 10px", archiveBtnPad: "5px 9px",
     courseListMax: 208, fireFont: "12px", firePad: "9px 8px", setFont: "10px", undoFont: "9px",
+    badgeFont: "8px", metaFont: "10px", metaSubFont: "9px",
+    ...(wall ? WALL_DZ : null),
   } : {
     headerPad: "7px 10px", tNum: "22px", tNumGroup: "16px", nameFont: "12px", nameWrap: "wrap",
     counterFont: "16px", badgePad: "1px 5px", showGrip: true,
@@ -163,6 +185,7 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
     coursePad: "7px 10px 7px 8px", courseFont: "13px", courseLH: 1.25, courseGap: 7, courseGlyph: "13px", modsFont: "10px",
     footerPad: "7px 12px", archiveBtnPad: "9px 10px",
     courseListMax: 300, fireFont: "13px", firePad: "13px 10px", setFont: "11px", undoFont: "10px",
+    badgeFont: "8px", metaFont: "10px", metaSubFont: "9px",
   };
   const seats = table.seats || [];
   // Array.isArray, not `|| []` — a truthy non-array here threw on .map and
@@ -666,16 +689,16 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
             {/* No guest name on kitchen tickets (GDPR, per Djan): the pass
                 screen faces the dining room. The name stays on reservations
                 and the service board, where only staff read it. */}
-            <LayoutBadge table={table} profiles={profiles} assignments={assignments} pad={dz.badgePad} />
-            {table.menuType && <span style={{ fontFamily: FONT, fontSize: "8px", fontWeight: 600, letterSpacing: "0.08em", padding: dz.badgePad, borderRadius: 0, background: tokens.ink[5], color: tokens.ink[3], flexShrink: 0 }}>{isShort ? "SHORT" : "LONG"}</span>}
-            <span style={{ fontFamily: FONT, fontSize: "8px", fontWeight: 600, letterSpacing: "0.08em", padding: dz.badgePad, borderRadius: 0, background: table.lang === "si" ? tokens.red.bg : tokens.green.bg, color: table.lang === "si" ? tokens.red.text : tokens.green.text, border: "1px solid", borderColor: table.lang === "si" ? tokens.red.border : tokens.green.border, flexShrink: 0 }}>{table.lang === "si" ? "SI" : "EN"}</span>
+            <LayoutBadge table={table} profiles={profiles} assignments={assignments} pad={dz.badgePad} fontSize={dz.badgeFont} />
+            {table.menuType && <span style={{ fontFamily: FONT, fontSize: dz.badgeFont, fontWeight: 600, letterSpacing: "0.08em", padding: dz.badgePad, borderRadius: 0, background: tokens.ink[5], color: tokens.ink[3], flexShrink: 0 }}>{isShort ? "SHORT" : "LONG"}</span>}
+            <span style={{ fontFamily: FONT, fontSize: dz.badgeFont, fontWeight: 600, letterSpacing: "0.08em", padding: dz.badgePad, borderRadius: 0, background: table.lang === "si" ? tokens.red.bg : tokens.green.bg, color: table.lang === "si" ? tokens.red.text : tokens.green.text, border: "1px solid", borderColor: table.lang === "si" ? tokens.red.border : tokens.green.border, flexShrink: 0 }}>{table.lang === "si" ? "SI" : "EN"}</span>
             {/* Pace badge — on compact boards pace is SET from the quick-access
                 drawer, but nothing showed it once the drawer closed. The header
                 banner is the ticket's always-visible surface, so the active
                 pace lives here (same colors as the toggle buttons). */}
             {table.pace && (
               <span style={{
-                fontFamily: FONT, fontSize: "8px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
+                fontFamily: FONT, fontSize: dz.badgeFont, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
                 padding: dz.badgePad, borderRadius: 0, flexShrink: 0,
                 background: table.pace === "Fast" ? tokens.red.bg : tokens.neutral[0],
                 color: table.pace === "Fast" ? tokens.red.text : tokens.ink[0],
@@ -689,13 +712,13 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
             })()}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 1, flexWrap: dz.nameWrap, overflow: "hidden", whiteSpace: compact ? "nowrap" : "normal" }}>
-            <span style={{ fontFamily: FONT, fontSize: "10px", fontWeight: 700, color: tokens.ink[0] }}>{seats.length} <span style={{ fontWeight: 400, fontSize: "9px", letterSpacing: "0.06em" }}>PAX</span></span>
-            {table.resTime && <span style={{ fontFamily: FONT, fontSize: "10px", fontWeight: 600, color: tokens.ink[2] }}>{table.resTime}</span>}
-            {table.arrivedAt && <span style={{ fontFamily: FONT, fontSize: "10px", fontWeight: 600, color: tokens.green.border }}>arr. {table.arrivedAt}</span>}
+            <span style={{ fontFamily: FONT, fontSize: dz.metaFont, fontWeight: 700, color: tokens.ink[0] }}>{seats.length} <span style={{ fontWeight: 400, fontSize: dz.metaSubFont, letterSpacing: "0.06em" }}>PAX</span></span>
+            {table.resTime && <span style={{ fontFamily: FONT, fontSize: dz.metaFont, fontWeight: 600, color: tokens.ink[2] }}>{table.resTime}</span>}
+            {table.arrivedAt && <span style={{ fontFamily: FONT, fontSize: dz.metaFont, fontWeight: 600, color: tokens.green.border }}>arr. {table.arrivedAt}</span>}
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
-          <div style={{ fontFamily: FONT, fontSize: dz.counterFont, fontWeight: 700, color: allDone ? tokens.green.border : tokens.ink[0], lineHeight: 1 }}>{firedCount}<span style={{ fontSize: "9px", color: tokens.ink[3], fontWeight: 400 }}>/{totalCourses}</span></div>
+          <div style={{ fontFamily: FONT, fontSize: dz.counterFont, fontWeight: 700, color: allDone ? tokens.green.border : tokens.ink[0], lineHeight: 1 }}>{firedCount}<span style={{ fontSize: dz.metaSubFont, color: tokens.ink[3], fontWeight: 400 }}>/{totalCourses}</span></div>
           {allDone && durationMins != null && <div style={{ fontFamily: FONT, fontSize: "8px", color: tokens.green.border }}>{durationMins} min</div>}
           {showNextEst && (
             <div style={{ fontFamily: FONT, fontSize: "8px", fontWeight: 600, letterSpacing: "0.06em", whiteSpace: "nowrap", color: nextEst.dueInMin < -2 ? tokens.red.text : tokens.ink[3] }}>
@@ -1475,7 +1498,7 @@ export function KitchenTicket({ table, menuCourses, upd, dragHandleRef, dragList
   );
 }
 
-export function SortableTicket({ table, menuCourses, upd, isDragging, anyDragging, profiles = [], assignments = {}, compact = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
+export function SortableTicket({ table, menuCourses, upd, isDragging, anyDragging, profiles = [], assignments = {}, compact = false, wall = false, quickAccess = false, heightCap = null, roomGaps = [], historyGaps = [] }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } = useSortable({
     id: table.id,
   });
@@ -1519,6 +1542,7 @@ export function SortableTicket({ table, menuCourses, upd, isDragging, anyDraggin
           profiles={profiles}
           assignments={assignments}
           compact={compact}
+          wall={wall}
           quickAccess={quickAccess}
           heightCap={heightCap}
           roomGaps={roomGaps}
@@ -1911,6 +1935,8 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
   // same size and a full board is two rows of five.
   const largeBoard = !useIsMobile(LARGE_BOARD_BP);
   const compact = largeBoard;
+  // The panel at its real 1920×1080: compact layout, wall-sized type.
+  const wall = useIsWallPanel() && compact;
 
   // Pin two rows to the screen (see useTicketRowHeight). Keyed off width only —
   // the height floor is applied on the measurement itself, so a panel mounted
@@ -2101,6 +2127,7 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
                 profiles={profiles}
                 assignments={assignments}
                 compact={compact}
+                wall={wall}
                 quickAccess={!!upd}
                 heightCap={rowHeight}
                 roomGaps={roomGaps}
@@ -2128,6 +2155,7 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
                 profiles={profiles}
                 assignments={assignments}
                 compact={compact}
+                wall={wall}
                 // Same cap as the grid, so a lifted ticket is the size of the
                 // hole it left rather than growing under the chef's finger.
                 heightCap={rowHeight}
@@ -2145,6 +2173,7 @@ export default function KitchenBoard({ tables, menuCourses, upd, updMany, profil
       <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 20 }}>
         <Suspense fallback={null}>
           <KitchenMinimap
+            large={wall}
             floorMaps={floorMaps}
             tables={displayTables}
             floorStatus={floorStatus}
