@@ -55,6 +55,9 @@ export default function KitchenMinimap({
   onSwapSeats,          // (boardId, fromNo, toNo, positionKey, opts?)
   onCycleStatus,        // (mapId, label) — SET strip toggle
   onSendSetToKitchen,   // (boardIds[])
+  // The panel at its real 1080p: a ticket cell is ~370px wide there, so the
+  // map grows to fill one instead of sitting as a 260px stamp in the corner.
+  large = false,
 }) {
   const diningMap = getActiveDiningMap(floorMaps);
   const terraceMap = getTerraceMap(floorMaps);
@@ -235,7 +238,7 @@ export default function KitchenMinimap({
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       style={{
-        width: 260, maxWidth: "42vw",
+        width: large ? 360 : 260, maxWidth: "42vw",
         display: "flex", flexDirection: "column", gap: 4,
         background: tokens.ink.bg, border: `1px solid ${tokens.ink[4]}`,
         padding: 6, touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none",
@@ -251,7 +254,7 @@ export default function KitchenMinimap({
           cursor: otherAvailable ? "pointer" : "default", padding: "0 1px",
         }}
       >
-        <span style={{ fontFamily: FONT, fontSize: 9, letterSpacing: "0.14em", textTransform: "uppercase", color: tokens.ink[3], whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span style={{ fontFamily: FONT, fontSize: large ? 12 : 9, letterSpacing: "0.14em", textTransform: "uppercase", color: tokens.ink[3], whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {map.name}
         </span>
         {movingParty && (

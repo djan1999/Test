@@ -71,6 +71,7 @@ import { getVisibleCoursesForTable, getCourseProgressState, isStaleCourseReady }
 import { mergeKitchenAlert, setCourseRestrictions } from "./utils/kitchenAlerts.js";
 import { useIsMobile, BP } from "./hooks/useIsMobile.js";
 import { useFullscreenBoost } from "./hooks/useIsFullscreen.js";
+import { useIsWallPanel } from "./hooks/useIsWallPanel.js";
 import { useModalEscape } from "./hooks/useModalEscape.js";
 import {
   DEFAULT_RESTRICTIONS,
@@ -341,6 +342,8 @@ export default function App() {
   // reach the floor and board. Space-gated — the tablet PWA is always
   // "fullscreen" but has no extra pixels to widen into (22.08).
   const appIsFullscreen = useFullscreenBoost();
+  // The kitchen panel at its real 1080p — the kitchen header takes bigger type.
+  const kitchenWall = useIsWallPanel();
   const [restaurantConfig, setRestaurantConfig] = useState(DEFAULT_RESTAURANT_CONFIG);
   const restaurantConfigRef = useRef(restaurantConfig);
   restaurantConfigRef.current = restaurantConfig;
@@ -5299,6 +5302,7 @@ export default function App() {
       <GlobalStyle />
       <Header
         modeLabel="KITCHEN"
+        large={kitchenWall}
         showSummary={false} showMenu={false} showArchive={renderMode === "display" && canAdmin} showInventory={false}
         // The pass runs full-screen with no OS chrome in view — the bar is the
         // only clock the kitchen has to time a fire against.
