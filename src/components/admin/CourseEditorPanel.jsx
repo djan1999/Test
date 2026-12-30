@@ -2,13 +2,14 @@ import { useState } from "react";
 import { tokens } from "../../styles/tokens.js";
 import { FONT, baseInp } from "./adminStyles.js";
 import { DIETARY_KEYS } from "../../constants/dietary.js";
+import { pairingName } from "../../constants/pairings.js";
 
 // ── Pairing types ─────────────────────────────────────────────────────────────
 const PAIRING_KEYS = [
-  { key: "wp",      label: "Wine"     },
-  { key: "na",      label: "Non-Alc"  },
-  { key: "os",      label: "Our Story"},
-  { key: "premium", label: "Premium"  },
+  { key: "wp",      label: pairingName("Wine")      },
+  { key: "na",      label: pairingName("Non-Alc")   },
+  { key: "os",      label: pairingName("Our Story") },
+  { key: "premium", label: pairingName("Premium")   },
 ];
 
 // ── CourseCard — inline editor for a single course row ───────────────────────
@@ -267,7 +268,7 @@ function CourseCard({ course, onUpdate, onDelete, onMoveUp, onMoveDown, isFirst,
                 <input value={course.optional_pairing_na_si?.sub || ""} onChange={e => upd("optional_pairing_na_si", { ...(course.optional_pairing_na_si || {}), sub: e.target.value })} style={inpSm} placeholder="Sub (SI)" />
               </div>
               <div style={{ fontFamily: FONT, fontSize: 9, color: tokens.red.text, marginTop: 7 }}>
-                Auto mode: Wine / Premium / Our Story {"=>"} ALCO, Non-Alc {"=>"} N/A.
+                Auto mode: {["Wine", "Premium", "Our Story"].map(pairingName).join(" / ")} {"=>"} ALCO, {pairingName("Non-Alc")} {"=>"} N/A.
               </div>
             </div>
           )}
@@ -277,7 +278,7 @@ function CourseCard({ course, onUpdate, onDelete, onMoveUp, onMoveDown, isFirst,
             <>
               <div style={{ ...labelSm, marginBottom: 6, fontSize: 9, letterSpacing: 2, color: tokens.ink[3] }}>PAIRINGS</div>
               {activePairings.map(({ key, label }) => (
-                <div key={key} style={{ display: "grid", gridTemplateColumns: "60px 1fr 1fr 1fr 1fr 20px", gap: 6, marginBottom: 4, alignItems: "center" }}>
+                <div key={key} style={{ display: "grid", gridTemplateColumns: "80px 1fr 1fr 1fr 1fr 20px", gap: 6, marginBottom: 4, alignItems: "center" }}>
                   <span style={{ fontFamily: FONT, fontSize: 9, color: tokens.charcoal.default, fontWeight: 600 }}>{label}</span>
                   <input value={course[key]?.name || ""} onChange={e => updPairing(key, "en", "name", e.target.value)} style={inpSm} placeholder="Name (EN)" />
                   <input value={course[key]?.sub || ""} onChange={e => updPairing(key, "en", "sub", e.target.value)} style={inpSm} placeholder="Sub (EN)" />

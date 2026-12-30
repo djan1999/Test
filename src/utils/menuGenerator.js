@@ -10,6 +10,7 @@
  */
 
 import { applyCourseRestriction, resolveSeatRestrictionKeys, optionalPairingEnabled } from "./menuUtils.js";
+import { pairingName } from "../constants/pairings.js";
 import { buildDefaultTemplate, parseWidthPreset } from "./menuTemplateSchema.js";
 import { digestivoMenuParts } from "./digestivo.js";
 
@@ -136,9 +137,10 @@ export function generateMenuHTML({
   const findBeverage = (type, id) => allBeverageItems.find(x => x.type === type && x.id === String(id))?.item || null;
 
   const PAIRING_MAP = { "Wine": "wp", "Non-Alc": "na", "Our Story": "os", "Premium": "premium" };
-  const PAIRING_LABELS = lang === "si"
-    ? { wp: "VINSKA SPREMLJAVA", na: "BREZALKOHOLNA SPREMLJAVA", os: "OUR STORY SPREMLJAVA", premium: "PREMIUM VINSKA SPREMLJAVA" }
-    : { wp: "WINE PAIRING", na: "NON-ALCO PAIRING", os: "OUR STORY PAIRING", premium: "PREMIUM WINE PAIRING" };
+  // The heading is the pairing's own name, the same in both languages.
+  const PAIRING_LABELS = Object.fromEntries(
+    Object.entries(PAIRING_MAP).map(([value, key]) => [key, pairingName(value).toUpperCase()]),
+  );
 
   // For SI menus, swap menu_si into the menu field so applyCourseRestriction uses the right base
   const resolveCourse = (course) =>
@@ -426,6 +428,7 @@ export function generateMenuHTML({
       const autoLabel = PAIRING_LABELS[pkey] || "PAIRING";
       const allAutoLabels = new Set([
         ...Object.values(PAIRING_LABELS),
+        // headings from before the rename
         "WINE PAIRING", "NON-ALCO PAIRING", "OUR STORY PAIRING", "PREMIUM PAIRING", "PREMIUM WINE PAIRING",
         "VINSKA SPREMLJAVA", "BREZALKOHOLNA SPREMLJAVA", "OUR STORY SPREMLJAVA", "PREMIUM SPREMLJAVA", "PREMIUM VINSKA SPREMLJAVA",
       ]);

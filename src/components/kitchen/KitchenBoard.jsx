@@ -10,7 +10,7 @@ import { getVisibleCoursesForTable, getCourseProgressState } from "../../utils/c
 import { resolveTableTemplate, tableLayoutOverride, profileBadge } from "../../utils/menuLayoutProfiles.js";
 import { estimateNextFire, fireGapsForTable } from "../../utils/fireCadence.js";
 import { gapsForMenuType } from "../../utils/archiveInsights.js";
-import { extraPairingLabel, extraPairingForSeat } from "../../constants/pairings.js";
+import { extraPairingLabel, extraPairingForSeat, pairingName } from "../../constants/pairings.js";
 import { POUR_MODE_LABEL, POUR_MODE_TITLE, normalizePourMode, seatPourMode } from "../../utils/pourMode.js";
 import { digestivoAnchorKeys, isDigestivoAnchor, digestivoSeatOrders, digestivoCount } from "../../utils/digestivo.js";
 import { useIsMobile } from "../../hooks/useIsMobile.js";
@@ -1747,7 +1747,7 @@ export function KitchenAlertOverlay({ alerts, onConfirm }) {
                       <span style={{ fontFamily: FONT, fontSize: "8px", letterSpacing: "0.14em", textTransform: "uppercase", color: tokens.ink[3], minWidth: 60 }}>PAIRING</span>
                       {shares.map(ids => (
                         <span key={ids.join("+")} data-share={ids.length > 1 ? ids.join("+") : undefined} style={{ fontFamily: FONT, fontSize: "10px", padding: "3px 8px", borderRadius: 0, background: c.bg || tokens.neutral[50], border: `1px solid ${ids.length > 1 ? tokens.charcoal.default : (c.border || tokens.ink[4])}`, color: c.color || tokens.ink[2], fontWeight: ids.length > 1 ? 700 : 400 }}>
-                          {ids.map(id => `P${id}`).join(" + ")} {pType}{ids.length > 1 ? " SHARE" : ""}
+                          {ids.map(id => `P${id}`).join(" + ")} {pairingName(pType)}{ids.length > 1 ? " SHARE" : ""}
                         </span>
                       ))}
                     </div>

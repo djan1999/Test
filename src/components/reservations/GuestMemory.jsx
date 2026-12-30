@@ -4,6 +4,7 @@ import { supabase, getWorkspaceId } from "../../lib/supabaseClient.js";
 import { fetchArchive } from "../../lib/archiveStore.js";
 import { findGuestHistory } from "../../utils/archiveInsights.js";
 import { tokens } from "../../styles/tokens.js";
+import { pairingName } from "../../constants/pairings.js";
 
 const FONT = tokens.font;
 
@@ -64,7 +65,7 @@ export default function GuestMemory({ name }) {
           <span style={{ fontWeight: 600 }}>{v.label || v.date}</span>
           {" — "}{v.guests} guests
           {v.menuType ? ` · ${v.menuType}` : ""}
-          {v.pairings.length > 0 ? ` · ${v.pairings.join(", ")}` : ""}
+          {v.pairings.length > 0 ? ` · ${v.pairings.map(pairingName).join(", ")}` : ""}
           {v.birthday ? " · 🎂" : ""}
           {v.restrictions.length > 0 && (
             <span style={{ color: tokens.red.text }}> · {v.restrictions.join(", ")}</span>

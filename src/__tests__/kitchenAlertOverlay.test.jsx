@@ -152,7 +152,7 @@ describe("KitchenAlertOverlay — a flood of alerts stays confirmable", () => {
       },
     };
     const { getByText } = render(<KitchenAlertOverlay alerts={[alert]} onConfirm={vi.fn()} />);
-    expect(getByText("P1 + P2 Wine SHARE")).toBeInTheDocument();
-    expect(getByText("P3 Wine")).toBeInTheDocument();
+    expect(getByText("P1 + P2 Through the Region SHARE")).toBeInTheDocument();
+    expect(getByText("P3 Through the Region")).toBeInTheDocument();
   });
 });

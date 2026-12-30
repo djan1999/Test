@@ -9,7 +9,7 @@ import { optionalExtrasFromCourses, optionalPairingsFromCourses, resolveSeatRest
 import { supabase } from "../../lib/supabaseClient.js";
 import { saveStateKey } from "../../lib/stateStore.js";
 import { BEV_TYPES } from "../../constants/beverageTypes.js";
-import { PAIRINGS } from "../../constants/pairings.js";
+import { PAIRINGS, pairingName } from "../../constants/pairings.js";
 import BeverageSearch from "../service/BeverageSearch.jsx";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
 import { resolveAperitifFromQuickAccessOption } from "../../utils/quickAccessResolve.js";
@@ -709,7 +709,7 @@ export default function MenuWorkspace({
               const active = (activeSeat.pairing || "—") === p;
               return (
                 <button key={p} onClick={() => updSeat(activeSeat.id, "pairing", p)} style={chip(active)}>
-                  {p}
+                  {pairingName(p)}
                 </button>
               );
             })}

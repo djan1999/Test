@@ -438,6 +438,6 @@ describe("Send does not pop the digestivo at the kitchen", () => {
     const popup = screen.getByText("CONFIRM").closest("div").parentElement;
     expect(within(popup).queryByText("DIGESTIVO")).toBeNull();
     expect(within(popup).queryByText(/Coffee/)).toBeNull();
-    expect(container.textContent).toContain("Non-Alc");
+    expect(container.textContent).toContain("Clear Head");
   });
 });

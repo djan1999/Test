@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { generateMenuHTML, normalizeMenuRules } from "../utils/menuGenerator.js";
+import { makeRow, makeBlock } from "../utils/menuTemplateSchema.js";
 
 // ── Fixtures ───────────────────────────────────────────────────────────────────
 
@@ -374,26 +375,26 @@ describe("generateMenuHTML — pairing", () => {
 
   it("shows no pairing section when seat pairing is '—'", () => {
     const html = render({ pairing: "—" }, {}, courses);
-    expect(html).not.toContain("WINE PAIRING");
+    expect(html).not.toContain("THROUGH THE REGION");
   });
 
   it("keeps section spacing row when pairing label exists but seat has no pairing", () => {
     const html = render({ pairing: "—" }, {}, courses, { menuTemplate: makePairingTemplate(courses) });
     expect(html).toContain('class="menu-section-label"');
     expect(html).toContain("visibility:hidden");
-    expect(html).not.toContain("WINE PAIRING");
+    expect(html).not.toContain("THROUGH THE REGION");
   });
 
-  it("shows WINE PAIRING section header when seat has Wine pairing", () => {
+  it("shows THROUGH THE REGION section header when seat has Wine pairing", () => {
     const html = render({ pairing: "Wine" }, {}, courses, { menuTemplate: makePairingTemplate(courses) });
-    expect(html).toContain("WINE PAIRING");
+    expect(html).toContain("THROUGH THE REGION");
   });
 
-  it("shows NON-ALCO PAIRING section header for Non-Alc pairing", () => {
+  it("shows CLEAR HEAD section header for Non-Alc pairing", () => {
     const naEntry = { name: "Elderflower", sub: "sparkling" };
     const naCourses = [makeCourse("TROUT", "", { na: naEntry })];
     const html = render({ pairing: "Non-Alc" }, {}, naCourses, { menuTemplate: makePairingTemplate(naCourses) });
-    expect(html).toContain("NON-ALCO PAIRING");
+    expect(html).toContain("CLEAR HEAD");
   });
 
   it("includes wine name in right column when pairing active", () => {
@@ -629,12 +630,11 @@ describe("generateMenuHTML — SI language", () => {
     expect(html).toContain("JAGNJE");
   });
 
-  it("shows Slovenian pairing label when lang=si", () => {
+  it("prints the pairing's own name as the heading when lang=si", () => {
     const wineEntry = { name: "Klinec", sub: "" };
     const siCourses = [makeCourse("LAMB", "", { wp: wineEntry })];
     const html = render({ pairing: "Wine" }, {}, siCourses, { lang: "si", menuTemplate: makePairingTemplate(siCourses) });
-    expect(html).toContain("VINSKA SPREMLJAVA");
-    expect(html).not.toContain("WINE PAIRING");
+    expect(html).toContain("THROUGH THE REGION");
   });
 
   it("shows Slovenian date format when lang=si", () => {
@@ -886,5 +886,28 @@ describe("a drinks block sourced from the digestivo", () => {
     );
     expect(html).toContain("Spritz");
     expect(html).toContain("Espresso");
+  });
+});
+
+describe("pairing headings on the printed menu", () => {
+  const template = { version: 2, rows: [makeRow(null, makeBlock("pairing_label"))] };
+  const saved = { version: 2, rows: [makeRow(null, { ...makeBlock("pairing_label"), text: "PREMIUM WINE PAIRING" })] };
+  const print = (pairing, lang, menuTemplate = template) =>
+    generateMenuHTML({ seat: { id: 1, pairing }, table: { restrictions: [] }, lang, menuTemplate });
+
+  it.each([
+    ["Wine", "THROUGH THE REGION"],
+    ["Premium", "CELLAR DIVE"],
+    ["Non-Alc", "CLEAR HEAD"],
+    ["Our Story", "OUR STORY"],
+  ])("prints the %s seat as %s in both languages", (pairing, heading) => {
+    expect(print(pairing, "en")).toContain(heading);
+    expect(print(pairing, "si")).toContain(heading);
+  });
+
+  it("renames a heading a saved template still carries as text", () => {
+    const html = print("Premium", "en", saved);
+    expect(html).toContain("CELLAR DIVE");
+    expect(html).not.toContain("PREMIUM WINE PAIRING");
   });
 });

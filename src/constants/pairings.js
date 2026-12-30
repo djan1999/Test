@@ -10,6 +10,18 @@ export const waterStyle = (v) => {
 
 export const PAIRINGS = ["—", "Wine", "Non-Alc", "Premium", "Our Story"];
 
+// What each pairing is called, on screen and on the printed menu. The keys are
+// the values SAVED on seats, in the archive and behind the course editor's
+// drink columns: to rename a pairing change its name here, never its key.
+export const PAIRING_NAMES = {
+  "Wine": "Through the Region",
+  "Non-Alc": "Clear Head",
+  "Premium": "Cellar Dive",
+  "Our Story": "Our Story",
+};
+
+export const pairingName = (p) => PAIRING_NAMES[p] || p;
+
 export const extraPairingLabel = (p) => {
   const v = String(p || "").trim();
   if (!v || v === "—") return "";

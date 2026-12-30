@@ -40,6 +40,7 @@ import { saveStateKey } from "../../lib/stateStore.js";
 import { LayoutStylesPanel } from "./MenuTemplatePanels.jsx";
 import { PreviewDataPanel } from "./MenuTemplatePreviewParts.jsx";
 import ConfirmDialog from "../ui/ConfirmDialog.jsx";
+import { pairingName } from "../../constants/pairings.js";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -476,7 +477,7 @@ function BlockInspector({ block, onUpdate, menuCourses, wines = [], cocktails = 
             onChange={e => setField("drinkSource", e.target.value)}
             style={{ ...baseInp, fontSize: 10.5, width: "100%", marginBottom: 12 }}
           >
-            <option value="pairing">Pairing (Wine / Non-Alc / OS / Premium)</option>
+            <option value="pairing">Pairing (by the seat's pairing)</option>
             <option value="optional_pairing">Optional Pairing (course-owned)</option>
             <option value="by_the_glass">By the Glass</option>
             <option value="bottle">Bottle Wine</option>
@@ -1496,7 +1497,7 @@ export default function MenuTemplateEditor({
               <LivePreview
                 previewHtml={previewHtml}
                 loading={previewLoading}
-                label={`P${previewSeatIdx + 1} · ${(previewSeats[previewSeatIdx]?.pairing || "—")} · ${previewLang.toUpperCase()}${previewMenuType === "short" ? " · SHORT" : ""}`}
+                label={`P${previewSeatIdx + 1} · ${pairingName(previewSeats[previewSeatIdx]?.pairing || "—")} · ${previewLang.toUpperCase()}${previewMenuType === "short" ? " · SHORT" : ""}`}
               />
             )}
           </div>
