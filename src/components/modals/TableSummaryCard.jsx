@@ -1,4 +1,4 @@
-import { waterStyle, extraPairingForSeat } from "../../constants/pairings.js";
+import { waterStyle, extraPairingForSeat, pairingName } from "../../constants/pairings.js";
 import { BEV_TYPES } from "../../constants/beverageTypes.js";
 import { COUNTRY_NAMES, stripCountryFromRegion, inferCountryFromRegion } from "../../constants/countries.js";
 import { restrLabel } from "../../constants/dietary.js";
@@ -54,7 +54,7 @@ export default function TableSummaryCard({ table: t, groupLabel, optionalExtras 
                 return <span style={{ fontFamily: FONT, fontSize: 9, fontWeight: 700, padding: "1px 5px", border: `1px solid ${gs.border}`, background: gs.bg, color: gs.text }}>{s.gender}</span>;
               })()}
               {s.water !== "—" && <span style={{ fontFamily: FONT, fontSize: 10, padding: "2px 8px", borderRadius: 0, background: ws.bg || tokens.neutral[100], color: tokens.neutral[700], border: `1px solid ${tokens.neutral[200]}` }}>{s.water}</span>}
-              {s.pairing && <span style={{ fontFamily: FONT, fontSize: 10, padding: "2px 8px", borderRadius: 0, border: `1px solid ${tokens.neutral[200]}`, color: PAIRING_COLOR[s.pairing] || tokens.neutral[600], background: PAIRING_BG[s.pairing] || tokens.neutral[50] }}>{s.pairing}{shareTag(s.pairingSharedWith) ? ` ${shareTag(s.pairingSharedWith)}` : ""}</span>}
+              {s.pairing && <span style={{ fontFamily: FONT, fontSize: 10, padding: "2px 8px", borderRadius: 0, border: `1px solid ${tokens.neutral[200]}`, color: PAIRING_COLOR[s.pairing] || tokens.neutral[600], background: PAIRING_BG[s.pairing] || tokens.neutral[50] }}>{pairingName(s.pairing)}{shareTag(s.pairingSharedWith) ? ` ${shareTag(s.pairingSharedWith)}` : ""}</span>}
               {/* An unpaired guest drinking by the glass or the bottle — the
                   summary shows it where the pairing would be, so the chair
                   never reads as "ordered nothing". */}

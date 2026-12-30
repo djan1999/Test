@@ -4,15 +4,16 @@ import { optionalExtrasFromCourses, optionalPairingsFromCourses } from "../../ut
 import { tokens } from "../../styles/tokens.js";
 import { resolveAperitifFromQuickAccessOption } from "../../utils/quickAccessResolve.js";
 import { RESTRICTIONS } from "../../constants/dietary.js";
+import { pairingName } from "../../constants/pairings.js";
 
 const SELECTED_RING = tokens.charcoal.default;
 
 const PREVIEW_PAIRINGS = [
   { value: "—",         label: "None"      },
-  { value: "Wine",      label: "Wine"      },
-  { value: "Non-Alc",   label: "Non-Alc"   },
-  { value: "Our Story", label: "Our Story" },
-  { value: "Premium",   label: "Premium"   },
+  { value: "Wine",      label: pairingName("Wine") },
+  { value: "Non-Alc",   label: pairingName("Non-Alc") },
+  { value: "Our Story", label: pairingName("Our Story") },
+  { value: "Premium",   label: pairingName("Premium") },
 ];
 
 

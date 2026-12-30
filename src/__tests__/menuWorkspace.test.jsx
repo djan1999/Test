@@ -100,7 +100,7 @@ describe("MenuWorkspace", () => {
     fireEvent.click(getByText("Novak"));
     expect(queryByText("Rebula · Goriška Brda")).toBeNull();
 
-    fireEvent.click(getByText("Wine"));
+    fireEvent.click(getByText("Through the Region"));
     // The write goes through the app's seat path: upd(tableId, "seats", fn).
     expect(updCalls.length).toBe(1);
     expect(updCalls[0][0]).toBe(4);

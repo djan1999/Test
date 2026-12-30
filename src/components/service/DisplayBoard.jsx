@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useIsMobile, BP } from "../../hooks/useIsMobile.js";
 import { tokens } from "../../styles/tokens.js";
 import { restrCompact, restrLabel } from "../../constants/dietary.js";
-import { PAIRINGS, waterStyle, extraPairingForSeat } from "../../constants/pairings.js";
+import { PAIRINGS, pairingName, waterStyle, extraPairingForSeat } from "../../constants/pairings.js";
 import { kitchenSnapshot, kitchenDelta, mergeKitchenAlert } from "../../utils/kitchenAlerts.js";
 import { groupDrinks, qtySuffix } from "../../utils/drinkQuantities.js";
 import {
@@ -499,7 +499,7 @@ export function DisplayBoardCard({ t, quickMode, upd, updSeat, onCardClick, onOp
                             display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600,
                             touchAction: "manipulation",
                           }}>
-                            <span>{curPairing === "—" ? "None" : curPairing}</span>
+                            <span>{curPairing === "—" ? "None" : pairingName(curPairing)}</span>
                             <span style={{ fontSize: "8px", opacity: 0.55, fontWeight: 400 }}>→</span>
                           </button>
                           {/* Who splits this pairing — picked chair by chair,
@@ -530,7 +530,7 @@ export function DisplayBoardCard({ t, quickMode, upd, updSeat, onCardClick, onOp
                                 onClick={() => !blocked && togglePour(mode)}
                                 disabled={blocked}
                                 title={blocked
-                                  ? `${POUR_MODE_TITLE[mode]} — unavailable, this seat is on the ${curPairing} pairing`
+                                  ? `${POUR_MODE_TITLE[mode]} — unavailable, this seat is on the ${pairingName(curPairing)} pairing`
                                   : POUR_MODE_TITLE[mode]}
                                 aria-pressed={active}
                                 style={{
@@ -793,7 +793,7 @@ export function DisplayBoardCard({ t, quickMode, upd, updSeat, onCardClick, onOp
                       fontFamily: FONT, fontSize: "9px", padding: "2px 6px", borderRadius: 0,
                       background: pc.bg, border: `1px solid ${pc.border}`,
                       color: pc.color, fontWeight: 500,
-                    }}>{s.pairing}{pairingMates(s).length ? ` ${shareTag(pairingMates(s))}` : ""}</span>
+                    }}>{pairingName(s.pairing)}{pairingMates(s).length ? ` ${shareTag(pairingMates(s))}` : ""}</span>
                   )}
                   {/* Where the pairing chip would be, for a seat that has
                       none — the chair reads as "drinking by the glass",
